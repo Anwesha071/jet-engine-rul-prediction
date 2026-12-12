@@ -5,7 +5,6 @@ import joblib
 import json
 
 from pathlib import Path
-
 from preprocessing import prepare_engine_features
 
 
@@ -68,7 +67,6 @@ st.markdown(
     hr {
         border-color: #263B56;
     }
-
     </style>
     """,
     unsafe_allow_html=True
@@ -82,12 +80,8 @@ st.markdown(
 BASE_DIR = Path(__file__).parent
 
 MODEL_PATH = BASE_DIR / "models" / "xgboost_final.joblib"
-
 FEATURE_PATH = BASE_DIR / "models" / "feature_list.json"
-
-SAMPLE_DATA_PATH = (
-    BASE_DIR / "assets" / "sample_engine_sensor_data.csv"
-)
+SAMPLE_DATA_PATH = BASE_DIR / "assets" / "sample_engine_sensor_data.csv"
 
 
 # ============================================================
@@ -97,20 +91,30 @@ SAMPLE_DATA_PATH = (
 @st.cache_resource
 def load_model():
 
-    model = joblib.load(MODEL_PATH)
-
-    return model
+    return joblib.load(MODEL_PATH)
 
 
 # ============================================================
 # 5. LOAD MODEL FEATURE LIST
 # ============================================================
 
+@st.cache_data
 def load_feature_list():
 
     with open(FEATURE_PATH, "r") as file:
-
         feature_list = json.load(file)
+
+    if not isinstance(feature_list, list):
+        raise ValueError("The feature list must be a JSON list.")
+
+    if len(feature_list) != 22:
+        raise ValueError("The feature list must contain exactly 22 features.")
+
+    if not all(isinstance(feature, str) for feature in feature_list):
+        raise ValueError("All feature names must be strings.")
+
+    if len(set(feature_list)) != len(feature_list):
+        raise ValueError("The feature list contains duplicate names.")
 
     return feature_list
 
@@ -125,26 +129,24 @@ with header_col1:
 
     st.markdown(
         """
-        <div style="padding: 10px 0 20px 0;">
+<div style="padding: 10px 0 20px 0;">
+    <p style="
+        color:#38BDF8;
+        font-size:14px;
+        font-weight:600;
+        letter-spacing:2px;
+    ">
+        PREDICTIVE MAINTENANCE SYSTEM
+    </p>
 
-            <p style="
-                color:#38BDF8;
-                font-size:14px;
-                font-weight:600;
-                letter-spacing:2px;
-            ">
-                PREDICTIVE MAINTENANCE SYSTEM
-            </p>
+    <h1 style="font-size:36px; margin-bottom:5px;">
+        ✈️ Jet Engine Health Monitor
+    </h1>
 
-            <h1 style="font-size:36px; margin-bottom:5px;">
-                ✈️ Jet Engine Health Monitor
-            </h1>
-
-            <p style="font-size:16px; color:#94A3B8;">
-                Remaining Useful Life Prediction & Sensor Analysis
-            </p>
-
-        </div>
+    <p style="font-size:16px; color:#94A3B8;">
+        Remaining Useful Life Prediction & Sensor Analysis
+    </p>
+</div>
         """,
         unsafe_allow_html=True
     )
@@ -155,7 +157,6 @@ with header_col2:
     st.markdown(
         """
         <div style="text-align:right; padding-top:25px;">
-
             <span style="
                 background:#162338;
                 color:#38BDF8;
@@ -165,7 +166,6 @@ with header_col2:
             ">
                 NASA C-MAPSS | FD001
             </span>
-
         </div>
         """,
         unsafe_allow_html=True
@@ -182,15 +182,12 @@ st.divider()
 try:
 
     xgb_model = load_model()
-
     model_loaded = True
 
 except Exception as error:
 
     st.error(f"Unable to load the XGBoost model: {error}")
-
     xgb_model = None
-
     model_loaded = False
 
 
@@ -198,16 +195,9 @@ try:
 
     feature_list = load_feature_list()
 
-    if len(feature_list) != 22:
-
-        raise ValueError(
-            "The feature list must contain exactly 22 features."
-        )
-
 except Exception as error:
 
     st.error(f"Unable to load the feature list: {error}")
-
     feature_list = None
 
 
@@ -265,8 +255,6 @@ st.write(
 )
 
 
-# Sample dataset download
-
 if SAMPLE_DATA_PATH.exists():
 
     with open(SAMPLE_DATA_PATH, "rb") as sample_file:
@@ -279,8 +267,6 @@ if SAMPLE_DATA_PATH.exists():
             help="Download sample engine sensor readings for testing."
         )
 
-
-# CSV file uploader
 
 uploaded_file = st.file_uploader(
     "Upload Engine Sensor Data (CSV)",
@@ -297,14 +283,64 @@ if uploaded_file is not None:
 
     try:
 
-        # Read uploaded CSV file
-
         sensor_data = pd.read_csv(uploaded_file)
+
+        if sensor_data.empty:
+            raise ValueError("The uploaded CSV file contains no data.")
+
+        # Check essential columns
+
+        required_columns = [
+            "unit_number",
+            "time_in_cycles"
+        ]
+
+        missing_columns = [
+            column
+            for column in required_columns
+            if column not in sensor_data.columns
+        ]
+
+        if missing_columns:
+
+            raise ValueError(
+                f"Missing required columns: {missing_columns}"
+            )
+
+        # Convert engine identifiers and cycles to numeric values
+
+        sensor_data["unit_number"] = pd.to_numeric(
+            sensor_data["unit_number"],
+            errors="coerce"
+        )
+
+        sensor_data["time_in_cycles"] = pd.to_numeric(
+            sensor_data["time_in_cycles"],
+            errors="coerce"
+        )
+
+        # Remove rows with invalid engine identifiers or cycles
+
+        sensor_data = sensor_data.dropna(
+            subset=["unit_number", "time_in_cycles"]
+        )
 
         if sensor_data.empty:
 
             raise ValueError(
-                "The uploaded CSV file contains no data."
+                "No valid engine numbers or operating cycles were found."
+            )
+
+        if (sensor_data["unit_number"] <= 0).any():
+
+            raise ValueError(
+                "Engine numbers must be positive."
+            )
+
+        if (sensor_data["time_in_cycles"] <= 0).any():
+
+            raise ValueError(
+                "Operating cycles must be positive."
             )
 
         st.success("Sensor data uploaded successfully!")
@@ -323,7 +359,6 @@ if uploaded_file is not None:
             f"Total sensor readings: {len(sensor_data)}"
         )
 
-
         # Check model availability
 
         if not model_loaded or feature_list is None:
@@ -337,16 +372,13 @@ if uploaded_file is not None:
 
             # Prepare sensor data for machine learning
 
-            engine_features = prepare_engine_features(
-                sensor_data
-            )
+            engine_features = prepare_engine_features(sensor_data)
 
             if engine_features.empty:
 
                 raise ValueError(
                     "No valid engine records were found."
                 )
-
 
             # Check required model features
 
@@ -362,11 +394,9 @@ if uploaded_file is not None:
                     f"Missing model features: {missing_features}"
                 )
 
-
             # Extract features in the correct order
 
             X_input = engine_features[feature_list]
-
 
             # Generate RUL predictions
 
@@ -374,8 +404,7 @@ if uploaded_file is not None:
 
             # Restrict predictions to the trained target range
 
-            predictions = predictions.clip(0, 125)
-
+            predictions = pd.Series(predictions).clip(0, 125)
 
             # =================================================
             # 11. CREATE PREDICTION RESULTS
@@ -383,14 +412,23 @@ if uploaded_file is not None:
 
             results = pd.DataFrame({
 
-                "Engine Number": engine_features["unit_number"],
+                "Engine Number": engine_features[
+                    "unit_number"
+                ].values,
 
-                "Current Cycle": engine_features["time_in_cycles"],
+                "Current Cycle": engine_features[
+                    "time_in_cycles"
+                ].values,
 
-                "Predicted RUL (Cycles)": predictions.round(2)
+                "Predicted RUL (Cycles)": predictions.round(2).values
 
             })
 
+            if results.empty:
+
+                raise ValueError(
+                    "The model did not generate any predictions."
+                )
 
             # =================================================
             # 12. INDIVIDUAL ENGINE SELECTION
@@ -406,55 +444,44 @@ if uploaded_file is not None:
                 help="Choose an engine to view its individual prediction."
             )
 
-
-            # Retrieve selected engine prediction
-
             selected_result = results[
                 results["Engine Number"] == selected_engine
             ].iloc[0]
-
 
             # =================================================
             # 13. ENGINE HEALTH STATUS
             # =================================================
 
-            selected_rul = selected_result[
-                "Predicted RUL (Cycles)"
-            ]
-
+            selected_rul = float(
+                selected_result["Predicted RUL (Cycles)"]
+            )
 
             if selected_rul <= 20:
 
                 health_status = "Critical"
-
                 status_color = "#EF4444"
 
                 status_message = (
                     "Immediate maintenance attention recommended."
                 )
 
-
             elif selected_rul <= 50:
 
                 health_status = "Warning"
-
                 status_color = "#F59E0B"
 
                 status_message = (
                     "Maintenance inspection recommended."
                 )
 
-
             else:
 
                 health_status = "Healthy"
-
                 status_color = "#22C55E"
 
                 status_message = (
                     "Engine has a higher estimated remaining life."
                 )
-
 
             # Display health status
 
@@ -467,7 +494,6 @@ if uploaded_file is not None:
                     border-radius:10px;
                     margin-bottom:20px;
                 ">
-
                     <h3 style="
                         margin:0;
                         color:{status_color};
@@ -481,12 +507,16 @@ if uploaded_file is not None:
                     ">
                         {status_message}
                     </p>
-
                 </div>
                 """,
                 unsafe_allow_html=True
             )
 
+            st.caption(
+                "Health categories use demonstration thresholds "
+                "(20 and 50 cycles). They are not official aviation "
+                "maintenance standards."
+            )
 
             # =================================================
             # 14. INDIVIDUAL ENGINE METRICS
@@ -501,14 +531,12 @@ if uploaded_file is not None:
                     value=f"{selected_rul:.2f} cycles"
                 )
 
-
             with metric2:
 
                 st.metric(
                     label="Current Operating Cycle",
                     value=int(selected_result["Current Cycle"])
                 )
-
 
             # =================================================
             # 15. SENSOR TREND VISUALIZATION
@@ -518,28 +546,11 @@ if uploaded_file is not None:
 
             st.markdown("### Engine Sensor Trends")
 
-            # Convert engine identifiers to numeric values
-            # for reliable filtering
-
-            sensor_data["unit_number"] = pd.to_numeric(
-                sensor_data["unit_number"],
-                errors="coerce"
-            )
-
-            sensor_data["time_in_cycles"] = pd.to_numeric(
-                sensor_data["time_in_cycles"],
-                errors="coerce"
-            )
-
-
             # Retrieve historical readings for selected engine
 
             engine_history = sensor_data[
                 sensor_data["unit_number"] == selected_engine
             ].sort_values("time_in_cycles")
-
-
-            # Important sensors used in feature engineering
 
             preferred_sensors = [
                 "sensor_11",
@@ -549,15 +560,13 @@ if uploaded_file is not None:
                 "sensor_15"
             ]
 
-
-            # Only display sensors available in uploaded data
+            # Only display supported sensors
 
             sensor_options = [
                 sensor
                 for sensor in preferred_sensors
                 if sensor in engine_history.columns
             ]
-
 
             if sensor_options and not engine_history.empty:
 
@@ -566,9 +575,6 @@ if uploaded_file is not None:
                     options=sensor_options,
                     help="Choose a sensor to examine its historical readings."
                 )
-
-
-                # Prepare chart data
 
                 sensor_chart_data = engine_history[
                     ["time_in_cycles", selected_sensor]
@@ -581,26 +587,29 @@ if uploaded_file is not None:
 
                 sensor_chart_data = sensor_chart_data.dropna()
 
-                sensor_chart_data = sensor_chart_data.set_index(
-                    "time_in_cycles"
-                )
+                if not sensor_chart_data.empty:
 
+                    sensor_chart_data = sensor_chart_data.set_index(
+                        "time_in_cycles"
+                    )
 
-                # Display sensor trend
+                    st.line_chart(
+                        sensor_chart_data,
+                        y=selected_sensor,
+                        x_label="Operating Cycle",
+                        y_label="Sensor Reading"
+                    )
 
-                st.line_chart(
-                    sensor_chart_data,
-                    y=selected_sensor,
-                    x_label="Operating Cycle",
-                    y_label="Sensor Reading"
-                )
+                    st.caption(
+                        f"Historical trend of {selected_sensor} "
+                        f"for Engine {selected_engine}."
+                    )
 
+                else:
 
-                st.caption(
-                    f"Historical trend of {selected_sensor} "
-                    f"for Engine {selected_engine}."
-                )
-
+                    st.info(
+                        "No valid readings are available for this sensor."
+                    )
 
             else:
 
@@ -608,7 +617,6 @@ if uploaded_file is not None:
                     "No supported sensor readings are available "
                     "for the selected engine."
                 )
-
 
             # =================================================
             # 16. ALL ENGINE PREDICTIONS
@@ -624,11 +632,9 @@ if uploaded_file is not None:
                 hide_index=True
             )
 
-
             st.success(
                 f"RUL predictions generated for {len(results)} engines!"
             )
-
 
     except Exception as error:
 
@@ -651,9 +657,10 @@ st.markdown(
       useful life of an engine.
     - **Sensor Monitoring:** Examine historical engine
       sensor readings.
-    - **Model Comparison:** Compare machine learning models.
-    - **Explainable AI:** Understand the factors influencing
-      predictions.
+    - **Model Comparison:** Planned enhancement for comparing
+      different machine learning models.
+    - **Explainable AI:** Planned enhancement for understanding
+      the factors influencing predictions.
     """
 )
 
