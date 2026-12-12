@@ -20,53 +20,73 @@ st.set_page_config(
 
 
 # ============================================================
-# 2. CUSTOM DASHBOARD STYLING
+# 2. AEROVISION ANALYTICS — LIGHT THEME
 # ============================================================
 
 st.markdown(
     """
     <style>
+
+    /* Main application background */
     .stApp {
-        background-color: #0B1220;
-        color: #F1F5F9;
+        background-color: #F5F8FC;
+        color: #24344D;
     }
 
+    /* Main content spacing */
     .block-container {
         padding-top: 2rem;
         padding-bottom: 2rem;
+        max-width: 1450px;
     }
 
+    /* Headings */
     h1, h2, h3 {
-        color: #F1F5F9 !important;
+        color: #142D4E !important;
+        font-weight: 700;
     }
 
+    /* General text */
     p, label, .stMarkdown {
-        color: #CBD5E1;
+        color: #52647A;
     }
 
+    /* Metric cards */
     [data-testid="stMetric"] {
-        background-color: #162338;
-        border: 1px solid #263B56;
-        padding: 18px;
+        background-color: #FFFFFF;
+        border: 1px solid #E1EAF3;
+        padding: 20px;
         border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(30, 60, 90, 0.04);
     }
 
     [data-testid="stMetricLabel"] {
-        color: #94A3B8;
+        color: #64748B;
     }
 
     [data-testid="stMetricValue"] {
-        color: #38BDF8;
+        color: #168ACB;
     }
 
+    /* Data tables */
     [data-testid="stDataFrame"] {
-        border: 1px solid #263B56;
+        border: 1px solid #E1EAF3;
         border-radius: 10px;
+        background-color: #FFFFFF;
     }
 
+    /* Dividers */
     hr {
-        border-color: #263B56;
+        border-color: #DFE7F0;
     }
+
+    /* Buttons */
+    .stButton button,
+    .stDownloadButton button {
+        border-radius: 8px;
+        border: 1px solid #168ACB;
+    }
+
     </style>
     """,
     unsafe_allow_html=True
