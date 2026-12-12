@@ -280,23 +280,72 @@ def show_landing_page():
         "maintenance needs."
     )
 
-    # Jet engine image banner
+    
+    # Jet engine background hero section
     if IMAGE_PATH.exists():
 
-        st.image(
-            str(IMAGE_PATH),
-            use_container_width=True,
-            caption="AeroVision Analytics — Jet Engine Intelligence"
+        import base64
+
+        with open(IMAGE_PATH, "rb") as image_file:
+            encoded_image = base64.b64encode(image_file.read()).decode()
+
+        st.markdown(
+            f"""
+            <style>
+            .hero-background {{
+                background:
+                    linear-gradient(
+                        rgba(8, 18, 35, 0.60),
+                        rgba(8, 18, 35, 0.78)
+                    ),
+                    url("data:image/png;base64,{encoded_image}");
+
+                background-size: cover;
+                background-position: center;
+                background-repeat: no-repeat;
+
+                min-height: 430px;
+                border-radius: 16px;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                text-align: center;
+                padding: 45px 25px;
+                color: white;
+                margin-bottom: 25px;
+            }}
+
+            .hero-background h1 {{
+                color: white;
+                font-size: 46px;
+                font-weight: 800;
+                margin-bottom: 12px;
+            }}
+
+            .hero-background p {{
+                color: #E2E8F0;
+                font-size: 18px;
+                max-width: 750px;
+            }}
+            </style>
+
+            <div class="hero-background">
+                <h1>AeroVision Analytics</h1>
+                <p>
+                    Intelligent Jet Engine Health Monitoring
+                    and Remaining Useful Life Prediction
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True
         )
 
     else:
-
-        st.warning(
-            "Jet engine image not found. Check that the file exists at "
-            "dashboard/assets/jet_engine_image.png"
-        )
+        st.warning("Jet engine background image not found.")
 
     st.divider()
+
 
     # System overview
     st.subheader("System Overview")
