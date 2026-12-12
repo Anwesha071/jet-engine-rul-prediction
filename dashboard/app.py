@@ -33,185 +33,7 @@ IMAGE_PATH = BASE_DIR / "assets" / "jet_engine_image.png"
 
 
 # ============================================================
-# 3. AEROVISION ANALYTICS — PREMIUM LIGHT THEME
-# ============================================================
-
-st.markdown(
-    """
-    <style>
-
-    /* Main background */
-    .stApp {
-        background:
-            radial-gradient(circle at 90% 5%, #E4F3FF 0%, transparent 28%),
-            linear-gradient(135deg, #F8FBFF 0%, #F0F6FC 100%);
-        color: #24344D;
-    }
-
-    /* Main content spacing */
-    .block-container {
-        max-width: 1450px;
-        padding-top: 96px;
-        padding-bottom: 3rem;
-    }
-
-    /* Headings */
-    h1, h2, h3 {
-        color: #142D4E !important;
-        font-weight: 700 !important;
-    }
-
-    /* General text */
-    p, label, .stMarkdown {
-        color: #52647A;
-    }
-
-    /* Metric cards */
-    [data-testid="stMetric"] {
-        background: #FFFFFF;
-        border: 1px solid #DFEAF5;
-        border-radius: 16px;
-        padding: 20px;
-        box-shadow: 0 5px 18px rgba(28, 66, 105, 0.05);
-    }
-
-    [data-testid="stMetricLabel"] {
-        color: #64748B;
-    }
-
-    [data-testid="stMetricValue"] {
-        color: #168ACB;
-        font-weight: 750;
-    }
-
-    /* Data tables */
-    [data-testid="stDataFrame"] {
-        border: 1px solid #DFEAF5;
-        border-radius: 12px;
-        background: #FFFFFF;
-    }
-
-    /* Upload area */
-    [data-testid="stFileUploader"] {
-        background: #FFFFFF;
-        border: 1px dashed #8BBFE5;
-        border-radius: 16px;
-        padding: 18px;
-    }
-
-    /* Buttons */
-    .stButton > button,
-    .stDownloadButton > button {
-        border-radius: 10px;
-        border: 1px solid #168ACB;
-        font-weight: 650;
-        min-height: 42px;
-    }
-
-    .stButton > button[kind="primary"] {
-        background: linear-gradient(90deg, #168ACB, #2377B8);
-        color: white;
-        border: none;
-    }
-
-    .stButton > button[kind="primary"]:hover {
-        background: #125F99;
-        color: white;
-    }
-
-    /* Navigation */
-    div[role="radiogroup"] {
-        background: #FFFFFF;
-        padding: 10px;
-        border: 1px solid #DFEAF5;
-        border-radius: 12px;
-        gap: 8px;
-    }
-
-    /* Custom panels */
-    .av-card {
-        background: rgba(255,255,255,0.94);
-        border: 1px solid #DFEAF5;
-        border-radius: 16px;
-        padding: 22px;
-        box-shadow: 0 5px 18px rgba(28,66,105,0.05);
-        margin-bottom: 14px;
-    }
-
-    .av-eyebrow {
-        color: #168ACB;
-        font-size: 12px;
-        font-weight: 750;
-        letter-spacing: 2px;
-        text-transform: uppercase;
-    }
-
-    .av-muted {
-        color: #71839A;
-        font-size: 14px;
-    }
-
-    .av-status {
-        display: inline-block;
-        background: #E8F5FF;
-        color: #126DA8;
-        border-radius: 20px;
-        padding: 6px 12px;
-        font-size: 12px;
-        font-weight: 700;
-    }
-
-    /* Footer */
-    hr {
-        border-color: #DFE7F0;
-    }
-
-    #MainMenu {
-        visibility: hidden;
-    }
-
-    footer {
-        visibility: hidden;
-    }
-
-    </style>
-    """,
-    unsafe_allow_html=True
-)
-
-
-# ============================================================
-# 4. LOAD MODEL AND FEATURE LIST
-# ============================================================
-
-@st.cache_resource
-def load_model():
-    return joblib.load(MODEL_PATH)
-
-
-@st.cache_data
-def load_feature_list():
-
-    with open(FEATURE_PATH, "r") as file:
-        feature_list = json.load(file)
-
-    if not isinstance(feature_list, list):
-        raise ValueError("The feature list must be a JSON list.")
-
-    if len(feature_list) != 22:
-        raise ValueError("Expected exactly 22 model features.")
-
-    if not all(isinstance(feature, str) for feature in feature_list):
-        raise ValueError("All feature names must be strings.")
-
-    if len(set(feature_list)) != len(feature_list):
-        raise ValueError("Duplicate feature names were found.")
-
-    return feature_list
-
-
-# ============================================================
-# 5. SESSION STATE
+# 3. SESSION STATE
 # ============================================================
 
 if "page" not in st.session_state:
@@ -228,13 +50,90 @@ if "uploaded_filename" not in st.session_state:
 
 
 # ============================================================
+# 4. LOAD MODEL AND FEATURE LIST
+# ============================================================
+
+@st.cache_resource
+def load_model():
+    return joblib.load(MODEL_PATH)
+
+
+@st.cache_data
+def load_feature_list():
+
+    with open(FEATURE_PATH, "r") as file:
+        features = json.load(file)
+
+    if not isinstance(features, list):
+        raise ValueError("The feature list must be a JSON list.")
+
+    if len(features) != 22:
+        raise ValueError("Expected exactly 22 model features.")
+
+    if not all(isinstance(feature, str) for feature in features):
+        raise ValueError("All feature names must be strings.")
+
+    if len(set(features)) != len(features):
+        raise ValueError("Duplicate feature names were found.")
+
+    return features
+
+
+# Load model
+try:
+    xgb_model = load_model()
+    model_loaded = True
+    model_error = None
+
+except Exception as error:
+    xgb_model = None
+    model_loaded = False
+    model_error = str(error)
+
+
+# Load feature list
+try:
+    feature_list = load_feature_list()
+    feature_error = None
+
+except Exception as error:
+    feature_list = None
+    feature_error = str(error)
+
+
+# ============================================================
+# 5. ENGINE HEALTH CLASSIFICATION
+# ============================================================
+
+def get_engine_status(rul):
+
+    if rul <= 20:
+        return "Critical"
+
+    elif rul <= 50:
+        return "Warning"
+
+    return "Healthy"
+
+
+# ============================================================
 # 6. PROCESS AND VALIDATE SENSOR DATA
 # ============================================================
 
-def process_sensor_data(sensor_data, xgb_model, feature_list):
+def process_sensor_data(sensor_data):
 
     if sensor_data.empty:
         raise ValueError("The uploaded CSV file contains no data.")
+
+    if not model_loaded or xgb_model is None:
+        raise ValueError(
+            f"The XGBoost model is unavailable: {model_error}"
+        )
+
+    if feature_list is None:
+        raise ValueError(
+            f"The model feature list is unavailable: {feature_error}"
+        )
 
     required_columns = [
         "unit_number",
@@ -251,44 +150,42 @@ def process_sensor_data(sensor_data, xgb_model, feature_list):
             f"Missing required columns: {missing_columns}"
         )
 
-    sensor_data = sensor_data.copy()
+    data = sensor_data.copy()
 
-    sensor_data["unit_number"] = pd.to_numeric(
-        sensor_data["unit_number"],
+    # Convert engine identifiers and cycles to numeric values
+    data["unit_number"] = pd.to_numeric(
+        data["unit_number"],
         errors="coerce"
     )
 
-    sensor_data["time_in_cycles"] = pd.to_numeric(
-        sensor_data["time_in_cycles"],
+    data["time_in_cycles"] = pd.to_numeric(
+        data["time_in_cycles"],
         errors="coerce"
     )
 
-    sensor_data = sensor_data.dropna(
+    data = data.dropna(
         subset=["unit_number", "time_in_cycles"]
     )
 
-    if sensor_data.empty:
+    if data.empty:
         raise ValueError("No valid engine records were found.")
 
-    if (sensor_data["unit_number"] <= 0).any():
+    if (data["unit_number"] <= 0).any():
         raise ValueError("Engine numbers must be positive.")
 
-    if (sensor_data["time_in_cycles"] <= 0).any():
+    if (data["time_in_cycles"] <= 0).any():
         raise ValueError("Operating cycles must be positive.")
 
-    if not model_loaded or xgb_model is None:
-        raise ValueError("The trained XGBoost model is unavailable.")
+    if not (data["unit_number"] % 1 == 0).all():
+        raise ValueError("Engine numbers must be whole numbers.")
 
-    if feature_list is None:
-        raise ValueError("The model feature list is unavailable.")
-
-    # Prepare data using the existing preprocessing function
-    engine_features = prepare_engine_features(sensor_data)
+    # Generate the same features used during model training
+    engine_features = prepare_engine_features(data)
 
     if engine_features.empty:
         raise ValueError("No valid engine features were generated.")
 
-    # Check required features
+    # Check that all model features are available
     missing_features = [
         feature for feature in feature_list
         if feature not in engine_features.columns
@@ -307,15 +204,16 @@ def process_sensor_data(sensor_data, xgb_model, feature_list):
 
     predictions = pd.Series(predictions).clip(0, 125)
 
+    # Create prediction results
     results = pd.DataFrame({
 
         "Engine Number": engine_features[
             "unit_number"
-        ].values,
+        ].astype(int).values,
 
         "Current Cycle": engine_features[
             "time_in_cycles"
-        ].values,
+        ].astype(int).values,
 
         "Predicted RUL (Cycles)": predictions.round(2).values
 
@@ -324,93 +222,29 @@ def process_sensor_data(sensor_data, xgb_model, feature_list):
     if results.empty:
         raise ValueError("The model did not generate predictions.")
 
-    return sensor_data, results
+    results["Health Status"] = results[
+        "Predicted RUL (Cycles)"
+    ].apply(get_engine_status)
+
+    return data, results
 
 
 # ============================================================
-# 7. ENGINE HEALTH CLASSIFICATION
-# ============================================================
-
-def get_engine_status(rul):
-
-    if rul <= 20:
-        return "Critical"
-
-    elif rul <= 50:
-        return "Warning"
-
-    return "Healthy"
-
-
-def get_status_color(status):
-
-    colors = {
-        "Critical": "#EF4444",
-        "Warning": "#F59E0B",
-        "Healthy": "#22C55E"
-    }
-
-    return colors.get(status, "#168ACB")
-
-
-# ============================================================
-# 8. LOAD MODEL AND FEATURES
-# ============================================================
-
-try:
-    xgb_model = load_model()
-    model_loaded = True
-
-except Exception as error:
-    xgb_model = None
-    model_loaded = False
-    model_error = str(error)
-
-
-try:
-    feature_list = load_feature_list()
-
-except Exception as error:
-    feature_list = None
-    feature_error = str(error)
-
-
-# ============================================================
-# 9. SHARED PROJECT HEADER
+# 7. SHARED HEADER AND FOOTER
 # ============================================================
 
 def show_project_header():
 
-    col1, col2 = st.columns([3, 1])
+    st.title("✈️ AeroVision Analytics")
 
-    with col1:
+    st.caption(
+        "Intelligent Jet Engine Health Monitoring "
+        "& Remaining Useful Life Estimation"
+    )
 
-        st.markdown(
-            '<div class="av-eyebrow">'
-            'PREDICTIVE MAINTENANCE SYSTEM'
-            '</div>',
-            unsafe_allow_html=True
-        )
+    st.caption("NASA C-MAPSS | FD001")
 
-        st.title("✈️ AeroVision Analytics")
-
-        st.caption(
-            "Intelligent Jet Engine Health Monitoring "
-            "& Remaining Useful Life Estimation"
-        )
-
-    with col2:
-
-        st.markdown(
-            """
-            <div style="text-align:right; padding-top:20px;">
-                <span class="av-status">
-                    NASA C-MAPSS | FD001
-                </span>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+    st.divider()
 
 
 def show_footer():
@@ -429,100 +263,42 @@ def show_footer():
 
 
 # ============================================================
-# 10. WELCOME PAGE — HERO SECTION
+# 8. WELCOME PAGE
 # ============================================================
 
 def show_landing_page():
 
     show_project_header()
 
-    st.divider()
+    # Hero section
+    st.subheader("Predict Before Failure Happens.")
 
-    hero_col1, hero_col2 = st.columns([1.2, 1])
+    st.write(
+        "Estimate jet engine Remaining Useful Life using "
+        "machine learning and historical sensor readings. "
+        "Explore engine health and identify potential "
+        "maintenance needs."
+    )
 
-    with hero_col1:
+    # Jet engine image banner
+    if IMAGE_PATH.exists():
 
-        st.markdown(
-            """
-            <div style="padding-top:25px;">
-
-                <div class="av-eyebrow">
-                    FLIGHT INTELLIGENCE PLATFORM
-                </div>
-
-                <h1 style="
-                    font-size:42px;
-                    line-height:1.15;
-                    margin-top:14px;
-                    margin-bottom:14px;
-                ">
-                    Predict Before<br>
-                    Failure Happens.
-                </h1>
-
-                <p style="
-                    font-size:17px;
-                    line-height:1.7;
-                    color:#60758D;
-                    max-width:570px;
-                ">
-                    Estimate jet engine Remaining Useful Life
-                    using machine learning and historical sensor
-                    readings. Explore engine health and identify
-                    potential maintenance needs.
-                </p>
-
-            </div>
-            """,
-            unsafe_allow_html=True
+        st.image(
+            str(IMAGE_PATH),
+            use_container_width=True,
+            caption="AeroVision Analytics — Jet Engine Intelligence"
         )
 
-    with hero_col2:
+    else:
 
-        if IMAGE_PATH.exists():
-
-            st.image(
-                str(IMAGE_PATH),
-                use_container_width=True
-            )
-
-        else:
-
-            st.markdown(
-                """
-                <div class="av-card"
-                     style="
-                        height:260px;
-                        display:flex;
-                        flex-direction:column;
-                        justify-content:center;
-                        align-items:center;
-                        background:linear-gradient(
-                            135deg,#E7F4FF,#D5EAFB
-                        );
-                     ">
-
-                    <div style="font-size:65px;">✈️</div>
-
-                    <h3 style="margin-bottom:5px;">
-                        AeroVision Analytics
-                    </h3>
-
-                    <p class="av-muted">
-                        Jet Engine Intelligence
-                    </p>
-
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+        st.warning(
+            "Jet engine image not found. Check that the file exists at "
+            "dashboard/assets/jet_engine_image.png"
+        )
 
     st.divider()
 
-    # ========================================================
-    # 11. SYSTEM OVERVIEW CARDS
-    # ========================================================
-
+    # System overview
     st.subheader("System Overview")
 
     st.caption(
@@ -532,7 +308,6 @@ def show_landing_page():
     col1, col2, col3 = st.columns(3)
 
     with col1:
-
         st.metric(
             "Dataset",
             "NASA FD001",
@@ -540,7 +315,6 @@ def show_landing_page():
         )
 
     with col2:
-
         st.metric(
             "Model Input Features",
             "22",
@@ -548,7 +322,6 @@ def show_landing_page():
         )
 
     with col3:
-
         st.metric(
             "Prediction Model",
             "XGBoost",
@@ -557,10 +330,7 @@ def show_landing_page():
 
     st.divider()
 
-    # ========================================================
-    # 12. CSV UPLOAD PANEL
-    # ========================================================
-
+    # Upload section
     st.subheader("Start Engine Analysis")
 
     st.write(
@@ -572,24 +342,11 @@ def show_landing_page():
 
     with upload_col:
 
-        st.markdown(
-            """
-            <div class="av-card">
+        st.markdown("### Upload Engine Sensor Data")
 
-                <div class="av-eyebrow">
-                    DATA INPUT
-                </div>
-
-                <h3>Upload Engine Sensor Data</h3>
-
-                <p class="av-muted">
-                    Select a CSV file containing engine operating
-                    cycles and sensor readings.
-                </p>
-
-            </div>
-            """,
-            unsafe_allow_html=True
+        st.write(
+            "Select a CSV file containing engine operating "
+            "cycles and sensor readings."
         )
 
         uploaded_file = st.file_uploader(
@@ -604,8 +361,8 @@ def show_landing_page():
             with open(SAMPLE_DATA_PATH, "rb") as sample_file:
 
                 st.download_button(
-                    label="⬇️ Download Sample Dataset",
-                    data=sample_file.read(),
+                    label="Download Sample Dataset",
+                    data=sample_file,
                     file_name="sample_engine_sensor_data.csv",
                     mime="text/csv",
                     use_container_width=True
@@ -613,7 +370,17 @@ def show_landing_page():
 
         if uploaded_file is not None:
 
-            if uploaded_file.size > 200 * 1024 * 1024:
+            file_size_mb = uploaded_file.size / (1024 * 1024)
+
+            st.write(
+                f"Selected file: **{uploaded_file.name}**"
+            )
+
+            st.caption(
+                f"File size: {file_size_mb:.2f} MB"
+            )
+
+            if file_size_mb > 200:
 
                 st.error(
                     "The file exceeds the 200 MB application limit."
@@ -621,54 +388,33 @@ def show_landing_page():
 
             else:
 
-                st.success(
-                    f"File selected: {uploaded_file.name}"
-                )
-
-                st.caption(
-                    f"File size: {uploaded_file.size / (1024 * 1024):.2f} MB"
-                )
-
                 if st.button(
-                    "Proceed to Dashboard →",
+                    "Proceed to Dashboard",
                     type="primary",
                     use_container_width=True
                 ):
 
                     try:
 
-                        if not model_loaded:
-                            raise ValueError(
-                                "The XGBoost model could not be loaded: "
-                                + model_error
+                        uploaded_file.seek(0)
+
+                        sensor_data = pd.read_csv(uploaded_file)
+
+                        with st.spinner(
+                            "Processing sensor data and generating predictions..."
+                        ):
+
+                            sensor_data, results = process_sensor_data(
+                                sensor_data
                             )
 
-                        if feature_list is None:
-                            raise ValueError(
-                                "The model feature list could not be loaded: "
-                                + feature_error
-                            )
-
-                        # Read the uploaded CSV
-                        sensor_data = pd.read_csv(
-                            uploaded_file
-                        )
-
-                        # Validate and generate predictions
-                        sensor_data, results = process_sensor_data(
-                            sensor_data,
-                            xgb_model,
-                            feature_list
-                        )
-
-                        # Save data in session state
                         st.session_state.sensor_data = sensor_data
                         st.session_state.results = results
+
                         st.session_state.uploaded_filename = (
                             uploaded_file.name
                         )
 
-                        # Navigate to dashboard
                         st.session_state.page = "dashboard"
 
                         st.rerun()
@@ -681,109 +427,92 @@ def show_landing_page():
 
     with info_col:
 
+        st.markdown("### Platform Capabilities")
+
         st.markdown(
             """
-            <div class="av-card">
+            **01 — RUL Prediction**
 
-                <div class="av-eyebrow">
-                    PLATFORM CAPABILITIES
-                </div>
+            Estimate remaining engine operating cycles.
 
-                <h3>What You Can Explore</h3>
+            **02 — Sensor Analysis**
 
-                <p>
-                    <b style="color:#168ACB;">01 — RUL Prediction</b><br>
-                    Estimate remaining engine operating cycles.
-                </p>
+            Examine historical sensor trends.
 
-                <p>
-                    <b style="color:#168ACB;">02 — Sensor Analysis</b><br>
-                    Examine historical sensor trends.
-                </p>
+            **03 — Engine Results**
 
-                <p>
-                    <b style="color:#168ACB;">03 — Engine Results</b><br>
-                    Review predictions across all engines.
-                </p>
+            Review predictions across all engines.
 
-                <p>
-                    <b style="color:#168ACB;">04 — Overview</b><br>
-                    Explore system and prediction summaries.
-                </p>
+            **04 — Overview**
 
-            </div>
-            """,
-            unsafe_allow_html=True
+            Explore system and prediction summaries.
+            """
         )
 
-    if not model_loaded:
+        if not model_loaded:
+            st.error(
+                f"Model loading issue: {model_error}"
+            )
 
-        st.error(
-            f"Model loading issue: {model_error}"
-        )
-
-    if feature_list is None:
-
-        st.error(
-            f"Feature loading issue: {feature_error}"
-        )
-
-    # ========================================================
-    # 13. DASHBOARD INFORMATION
-    # ========================================================
+        if feature_list is None:
+            st.error(
+                f"Feature loading issue: {feature_error}"
+            )
 
     st.divider()
 
+    # About the platform
     st.subheader("About the Platform")
 
-    info1, info2 = st.columns(2)
+    about_col1, about_col2 = st.columns(2)
 
-    with info1:
+    with about_col1:
 
-        st.markdown(
-            """
-            **Engine RUL Prediction**
+        st.markdown("#### Engine RUL Prediction")
 
-            Estimate the remaining useful life of an engine
-            using a trained XGBoost machine learning model.
-
-            **Sensor Monitoring**
-
-            Examine historical engine sensor readings
-            and their operating-cycle trends.
-            """
+        st.write(
+            "Estimate the remaining useful life of an engine "
+            "using a trained XGBoost machine learning model."
         )
 
-    with info2:
+        st.markdown("#### Sensor Monitoring")
 
-        st.markdown(
-            """
-            **Model Comparison**
+        st.write(
+            "Examine historical engine sensor readings "
+            "and their operating-cycle trends."
+        )
 
-            Planned enhancement for comparing multiple
-            machine learning models.
+    with about_col2:
 
-            **Explainable AI**
+        st.markdown("#### Model Comparison")
 
-            Planned enhancement for understanding the
-            factors influencing model predictions.
-            """
+        st.write(
+            "Planned enhancement for comparing multiple "
+            "machine learning models."
+        )
+
+        st.markdown("#### Explainable AI")
+
+        st.write(
+            "Planned enhancement for understanding factors "
+            "influencing model predictions."
         )
 
     show_footer()
 
 
 # ============================================================
-# 14. DASHBOARD HEADER AND NAVIGATION
+# 9. DASHBOARD NAVIGATION
 # ============================================================
 
 def show_dashboard():
 
     show_project_header()
 
-    st.divider()
-
-    if st.session_state.results is None or st.session_state.sensor_data is None:
+    if (
+        st.session_state.results is None
+        or st.session_state.sensor_data is None
+    ):
 
         st.warning(
             "No engine data is available. Please upload a CSV file first."
@@ -799,36 +528,20 @@ def show_dashboard():
     results = st.session_state.results
     sensor_data = st.session_state.sensor_data
 
-    st.markdown(
-        f"""
-        <div class="av-card">
+    st.subheader("Engine Monitoring Dashboard")
 
-            <div class="av-eyebrow">
-                ANALYSIS SESSION
-            </div>
-
-            <h3 style="margin-bottom:5px;">
-                Engine Monitoring Dashboard
-            </h3>
-
-            <p class="av-muted">
-                Uploaded dataset: {st.session_state.uploaded_filename}
-            </p>
-
-        </div>
-        """,
-        unsafe_allow_html=True
+    st.caption(
+        f"Uploaded dataset: {st.session_state.uploaded_filename}"
     )
 
-    if st.button("← Back to Welcome Page"):
+    if st.button("Back to Welcome Page"):
 
         st.session_state.page = "landing"
         st.rerun()
 
-    st.markdown("### Dashboard Navigation")
-
+    # Four dashboard pages
     selected_section = st.radio(
-        "Choose a dashboard section",
+        "Dashboard Navigation",
         [
             "Overview",
             "RUL Prediction",
@@ -842,7 +555,7 @@ def show_dashboard():
     st.divider()
 
     # ========================================================
-    # 15. OVERVIEW SECTION
+    # 10. OVERVIEW PAGE
     # ========================================================
 
     if selected_section == "Overview":
@@ -856,47 +569,38 @@ def show_dashboard():
         ].mean()
 
         critical_count = (
-            results["Predicted RUL (Cycles)"] <= 20
+            results["Health Status"] == "Critical"
         ).sum()
 
         warning_count = (
-            (results["Predicted RUL (Cycles)"] > 20) &
-            (results["Predicted RUL (Cycles)"] <= 50)
+            results["Health Status"] == "Warning"
         ).sum()
 
         healthy_count = (
-            results["Predicted RUL (Cycles)"] > 50
+            results["Health Status"] == "Healthy"
         ).sum()
 
         col1, col2, col3, col4 = st.columns(4)
 
-        with col1:
+        col1.metric(
+            "Engines Analysed",
+            total_engines
+        )
 
-            st.metric(
-                "Engines Analysed",
-                total_engines
-            )
+        col2.metric(
+            "Average Predicted RUL",
+            f"{average_rul:.2f} cycles"
+        )
 
-        with col2:
+        col3.metric(
+            "Critical Engines",
+            int(critical_count)
+        )
 
-            st.metric(
-                "Average Predicted RUL",
-                f"{average_rul:.2f} cycles"
-            )
-
-        with col3:
-
-            st.metric(
-                "Critical Engines",
-                int(critical_count)
-            )
-
-        with col4:
-
-            st.metric(
-                "Healthy Engines",
-                int(healthy_count)
-            )
+        col4.metric(
+            "Healthy Engines",
+            int(healthy_count)
+        )
 
         st.divider()
 
@@ -915,14 +619,8 @@ def show_dashboard():
             ]
         })
 
-        chart_data = health_distribution.set_index(
-            "Health Status"
-        )
-
         st.bar_chart(
-            chart_data,
-            y="Number of Engines",
-            y_label="Number of Engines"
+            health_distribution.set_index("Health Status")
         )
 
         st.caption(
@@ -939,16 +637,16 @@ def show_dashboard():
         )
 
     # ========================================================
-    # 16. RUL PREDICTION SECTION
+    # 11. RUL PREDICTION PAGE
     # ========================================================
 
     elif selected_section == "RUL Prediction":
 
         st.subheader("Individual Engine RUL Prediction")
 
-        engine_options = results[
-            "Engine Number"
-        ].tolist()
+        engine_options = sorted(
+            results["Engine Number"].unique()
+        )
 
         selected_engine = st.selectbox(
             "Select an Engine",
@@ -968,70 +666,51 @@ def show_dashboard():
         )
 
         health_status = get_engine_status(selected_rul)
-        status_color = get_status_color(health_status)
 
-        st.markdown(
-            f"""
-            <div class="av-card"
-                 style="border-left:5px solid {status_color};">
+        st.markdown("### Engine Health Assessment")
 
-                <div class="av-eyebrow">
-                    ENGINE HEALTH ASSESSMENT
-                </div>
+        if health_status == "Critical":
 
-                <h2 style="color:{status_color} !important;">
-                    {health_status}
-                </h2>
+            st.error("Critical — Maintenance attention recommended.")
 
-                <p>
-                    {
-                        "Immediate maintenance attention recommended."
-                        if health_status == "Critical"
-                        else
-                        "Maintenance inspection recommended."
-                        if health_status == "Warning"
-                        else
-                        "Higher estimated remaining useful life."
-                    }
-                </p>
+        elif health_status == "Warning":
 
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+            st.warning("Warning — Maintenance inspection recommended.")
+
+        else:
+
+            st.success("Healthy — Higher estimated remaining useful life.")
 
         metric1, metric2 = st.columns(2)
 
-        with metric1:
+        metric1.metric(
+            "Predicted Remaining Useful Life",
+            f"{selected_rul:.2f} cycles"
+        )
 
-            st.metric(
-                "Predicted Remaining Useful Life",
-                f"{selected_rul:.2f} cycles"
-            )
+        metric2.metric(
+            "Current Operating Cycle",
+            selected_cycle
+        )
 
-        with metric2:
-
-            st.metric(
-                "Current Operating Cycle",
-                selected_cycle
-            )
-
-        st.caption(
-            "The health thresholds are demonstration categories, "
-            "not official aviation maintenance standards."
+        st.info(
+            "The health thresholds are demonstration categories: "
+            "Critical ≤20 cycles, Warning ≤50 cycles, "
+            "and Healthy >50 cycles. These are not official "
+            "aviation maintenance standards."
         )
 
     # ========================================================
-    # 17. SENSOR ANALYSIS SECTION
+    # 12. SENSOR ANALYSIS PAGE
     # ========================================================
 
     elif selected_section == "Sensor Analysis":
 
         st.subheader("Historical Sensor Analysis")
 
-        engine_options = results[
-            "Engine Number"
-        ].tolist()
+        engine_options = sorted(
+            results["Engine Number"].unique()
+        )
 
         selected_engine = st.selectbox(
             "Select an Engine",
@@ -1081,15 +760,10 @@ def show_dashboard():
                 )
 
                 st.markdown(
-                    f"### {selected_sensor} — Engine {selected_engine}"
+                    f"### {selected_sensor} — Engine {int(selected_engine)}"
                 )
 
-                st.line_chart(
-                    sensor_chart_data,
-                    y=selected_sensor,
-                    x_label="Operating Cycle",
-                    y_label="Sensor Reading"
-                )
+                st.line_chart(sensor_chart_data)
 
                 st.caption(
                     "This chart displays historical sensor readings "
@@ -1110,7 +784,7 @@ def show_dashboard():
             )
 
     # ========================================================
-    # 18. ENGINE RESULTS SECTION
+    # 13. ENGINE RESULTS PAGE
     # ========================================================
 
     elif selected_section == "Engine Results":
@@ -1118,11 +792,6 @@ def show_dashboard():
         st.subheader("All Engine Prediction Results")
 
         display_results = results.copy()
-
-        display_results["Health Status"] = (
-            display_results["Predicted RUL (Cycles)"]
-            .apply(get_engine_status)
-        )
 
         st.write(
             f"Total engines analysed: {len(display_results)}"
@@ -1140,7 +809,7 @@ def show_dashboard():
         ).encode("utf-8")
 
         st.download_button(
-            label="⬇️ Download Prediction Results",
+            label="Download Prediction Results",
             data=csv_results,
             file_name="engine_rul_predictions.csv",
             mime="text/csv"
@@ -1150,7 +819,7 @@ def show_dashboard():
 
 
 # ============================================================
-# 19. APPLICATION PAGE CONTROL
+# 14. APPLICATION PAGE CONTROL
 # ============================================================
 
 if st.session_state.page == "landing":
