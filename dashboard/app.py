@@ -128,27 +128,13 @@ header_col1, header_col2 = st.columns([3, 1])
 with header_col1:
 
     st.markdown(
-        """
-<div style="padding: 10px 0 20px 0;">
-    <p style="
-        color:#38BDF8;
-        font-size:14px;
-        font-weight:600;
-        letter-spacing:2px;
-    ">
-        PREDICTIVE MAINTENANCE SYSTEM
-    </p>
+        "**PREDICTIVE MAINTENANCE SYSTEM**"
+    )
 
-    <h1 style="font-size:36px; margin-bottom:5px;">
-        ✈️ Jet Engine Health Monitor
-    </h1>
+    st.title("✈️ Jet Engine Health Monitor")
 
-    <p style="font-size:16px; color:#94A3B8;">
-        Remaining Useful Life Prediction & Sensor Analysis
-    </p>
-</div>
-        """,
-        unsafe_allow_html=True
+    st.caption(
+        "Remaining Useful Life Prediction & Sensor Analysis"
     )
 
 
