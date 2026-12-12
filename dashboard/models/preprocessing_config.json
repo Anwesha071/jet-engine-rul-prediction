@@ -1,0 +1,13 @@
+{
+    "rolling_window": 5,
+    "rolling_sensors": [
+        "sensor_11",
+        "sensor_4",
+        "sensor_12",
+        "sensor_7",
+        "sensor_15"
+    ],
+    "rul_cap": 125,
+    "total_features": 22,
+    "target_column": "RUL_capped"
+}

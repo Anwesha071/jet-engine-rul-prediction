@@ -1,0 +1,24 @@
+{
+    "project": "Jet Engine Remaining Useful Life Prediction",
+    "dataset": "NASA C-MAPSS FD001",
+    "training_engines": 100,
+    "training_observations": 20631,
+    "total_features": 22,
+    "rul_cap": 125,
+    "models": {
+        "Random Forest": {
+            "file": "random_forest_final.joblib",
+            "official_test_mae": 12.4945,
+            "official_test_rmse": 17.7019,
+            "official_test_r2": 0.8049,
+            "official_test_nasa_score": 1052.3982
+        },
+        "XGBoost": {
+            "file": "xgboost_final.joblib",
+            "official_test_mae": 11.592,
+            "official_test_rmse": 17.2556,
+            "official_test_r2": 0.8146,
+            "official_test_nasa_score": 1115.281
+        }
+    }
+}
