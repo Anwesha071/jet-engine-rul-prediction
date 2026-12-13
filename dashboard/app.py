@@ -781,84 +781,98 @@ if st.session_state.active_view == "welcome":
     left_col, right_col = st.columns([1, 1], gap="large")
 
     with left_col:
-        st.markdown(
-            """
-            <div class="aero-card" style="margin-bottom:12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h3 style="margin:0;">Start Engine Analysis</h3>
-                    <span class="aero-pill">STEP 1</span>
+        with st.container(border=True):
+            st.markdown('<div id="welcome-analysis-anchor" style="display:none;"></div>', unsafe_allow_html=True)
+
+            st.markdown(
+                """
+                <div style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h3 style="margin:0;">Start Engine Analysis</h3>
+                        <span class="aero-pill">STEP 1</span>
+                    </div>
+                    <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
+                        Upload an engine's historical sensor readings CSV or load the sample FD001 dataset
+                        to estimate Remaining Useful Life.
+                    </p>
                 </div>
-                <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
-                    Upload an engine's historical sensor readings CSV or load the sample FD001 dataset
-                    to estimate Remaining Useful Life.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        uploaded_file = st.file_uploader(
-            "Upload Engine Sensor Data (CSV)",
-            type=["csv"],
-            help="Upload a CSV file containing unit_number, time_in_cycles, operational settings, and sensor channels.",
-        )
-
-        with st.expander("View Required CSV Format"):
-            st.code(
-                "unit_number, time_in_cycles, op_setting_1..3, sensor_1..21\n"
-                "1, 142, -0.0007, -0.0004, 100.0, 518.67, 642.85, ..., 23.21",
-                language="text",
+                """,
+                unsafe_allow_html=True,
             )
 
-        if uploaded_file is not None:
-            try:
-                raw_uploaded = pd.read_csv(uploaded_file)
-                clean_df, results_df = validate_and_run_pipeline(raw_uploaded)
-                st.session_state.sensor_df = clean_df
-                st.session_state.results_df = results_df
-                st.session_state.dataset_source = "uploaded"
-                st.session_state.dataset_label = f"Uploaded CSV: {uploaded_file.name}"
-                st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
+            uploaded_file = st.file_uploader(
+                "Upload Engine Sensor Data (CSV)",
+                type=["csv"],
+                help="Upload a CSV file containing unit_number, time_in_cycles, operational settings, and sensor channels.",
+            )
 
-                st.success(
-                    f"Verified {len(clean_df):,} sensor rows across "
-                    f"{len(results_df)} engine(s) in `{uploaded_file.name}`."
+            with st.expander("View Required CSV Format"):
+                st.code(
+                    "unit_number, time_in_cycles, op_setting_1..3, sensor_1..21\n"
+                    "1, 142, -0.0007, -0.0004, 100.0, 518.67, 642.85, ..., 23.21",
+                    language="text",
                 )
-                with st.expander("Preview Uploaded Sensor Data (First 5 Rows)", expanded=False):
-                    st.dataframe(clean_df.head(), use_container_width=True, hide_index=True)
 
-                if st.button("Open Analytical Dashboard →", type="primary", use_container_width=True):
-                    st.session_state.active_tab = "01 • RUL Prediction"
-                    st.session_state.active_view = "dashboard"
-                    st.rerun()
+            if uploaded_file is not None:
+                try:
+                    raw_uploaded = pd.read_csv(uploaded_file)
+                    clean_df, results_df = validate_and_run_pipeline(raw_uploaded)
+                    st.session_state.sensor_df = clean_df
+                    st.session_state.results_df = results_df
+                    st.session_state.dataset_source = "uploaded"
+                    st.session_state.dataset_label = f"Uploaded CSV: {uploaded_file.name}"
+                    st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
 
-            except Exception as err:
-                st.error(f"Unable to process the uploaded sensor data: {err}")
+                    st.success(
+                        f"Verified {len(clean_df):,} sensor rows across "
+                        f"{len(results_df)} engine(s) in `{uploaded_file.name}`."
+                    )
+                    with st.expander("Preview Uploaded Sensor Data (First 5 Rows)", expanded=False):
+                        st.dataframe(clean_df.head(), use_container_width=True, hide_index=True)
 
-        act1, act2 = st.columns(2)
-        with act1:
-            if st.button("Load Sample FD001 Data", type="primary", use_container_width=True):
-                if activate_sample_dataset("01 • RUL Prediction"):
-                    st.rerun()
-        with act2:
-            if SAMPLE_DATA_PATH.exists():
-                with open(SAMPLE_DATA_PATH, "rb") as sf:
+                    if st.button("Open Analytical Dashboard →", type="primary", use_container_width=True):
+                        st.session_state.active_tab = "01 • RUL Prediction"
+                        st.session_state.active_view = "dashboard"
+                        st.rerun()
+
+                except Exception as err:
+                    st.error(f"Unable to process the uploaded sensor data: {err}")
+
+            st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+            act1, act2 = st.columns(2)
+            with act1:
+                if st.button("Load Sample FD001 Data", type="primary", use_container_width=True):
+                    if activate_sample_dataset("01 • RUL Prediction"):
+                        st.rerun()
+            with act2:
+                if SAMPLE_DATA_PATH.exists():
+                    with open(SAMPLE_DATA_PATH, "rb") as sf:
+                        st.download_button(
+                            label="⬇️ Download Sample CSV",
+                            data=sf,
+                            file_name="sample_engine_sensor_data.csv",
+                            mime="text/csv",
+                            use_container_width=True,
+                        )
+                else:
+                    fallback_csv = build_synthetic_fd001_fallback().to_csv(index=False).encode("utf-8")
                     st.download_button(
                         label="⬇️ Download Sample CSV",
-                        data=sf,
+                        data=fallback_csv,
                         file_name="sample_engine_sensor_data.csv",
                         mime="text/csv",
                         use_container_width=True,
                     )
-            else:
-                fallback_csv = build_synthetic_fd001_fallback().to_csv(index=False).encode("utf-8")
-                st.download_button(
-                    label="⬇️ Download Sample CSV",
-                    data=fallback_csv,
-                    file_name="sample_engine_sensor_data.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
+
+            st.markdown(
+                """
+                <div style="margin-top:14px; font-size:0.84rem; opacity:0.78;">
+                    Processed locally in-session through the 22-feature pipeline and trained XGBoost model.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     with right_col:
         st.markdown(
