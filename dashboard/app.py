@@ -30,8 +30,10 @@ IMAGE_PATH = BASE_DIR / "assets" / "jet_engine_image.png"
 # 2. VISUAL DESIGN SYSTEM
 # ============================================================
 
+
 def inject_design_system():
-    """Apply the AeroVision landing-page design system to Streamlit."""
+    """Apply the AeroVision aerospace visual design system."""
+
     st.markdown(
         """
         <style>
@@ -39,11 +41,10 @@ def inject_design_system():
 
         :root {
             --av-ink: #0F1D33;
-            --av-muted: #5E6D82;
+            --av-muted: #64748B;
             --av-blue: #0284C7;
             --av-blue-dark: #0369A1;
-            --av-teal: #0F9D91;
-            --av-line: rgba(203, 213, 225, 0.78);
+            --av-line: rgba(203, 213, 225, 0.82);
             --av-surface: rgba(255, 255, 255, 0.88);
             --av-canvas: #F8FAFC;
         }
@@ -55,43 +56,75 @@ def inject_design_system():
         .stApp {
             background-color: var(--av-canvas);
             background-image:
-                radial-gradient(ellipse 65% 48% at 18% 12%, rgba(14,165,233,.11) 0%, transparent 70%),
-                radial-gradient(ellipse 55% 45% at 85% 22%, rgba(56,189,248,.08) 0%, transparent 68%),
-                linear-gradient(180deg, rgba(224,242,254,.42) 0%, rgba(248,250,252,.18) 48%, rgba(241,245,249,.62) 100%),
-                radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px);
-            background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
-            background-position: center top, center top, center top, 0 0;
+                radial-gradient(ellipse 65% 48% at 18% 12%,
+                    rgba(14,165,233,.12), transparent 70%),
+                radial-gradient(ellipse 55% 45% at 85% 22%,
+                    rgba(56,189,248,.09), transparent 68%),
+                linear-gradient(180deg,
+                    rgba(224,242,254,.48) 0%,
+                    rgba(248,250,252,.22) 48%,
+                    rgba(241,245,249,.68) 100%),
+                radial-gradient(rgba(148,163,184,.25) 1px, transparent 1px);
+            background-size:
+                100% 100%, 100% 100%, 100% 100%, 24px 24px;
+            background-position:
+                center top, center top, center top, 0 0;
             color: var(--av-ink);
         }
 
+        /* Main page spacing */
         .block-container {
             max-width: 1200px;
-            /* Extra space keeps the first row clear of Streamlit's top toolbar. */
-            padding-top: 3.5rem;
-            padding-bottom: 2.25rem;
+            padding-top: 2.8rem;
+            padding-bottom: 2.5rem;
         }
 
+        /* Typography */
         h1, h2, h3, h4 {
             color: var(--av-ink) !important;
             font-family: 'Inter', sans-serif !important;
             letter-spacing: -0.035em;
         }
-        h1 { font-size: clamp(2.15rem, 3.4vw, 3.05rem) !important; font-weight: 800 !important; line-height: 1.08 !important; }
-        h2 { font-size: 1.45rem !important; font-weight: 750 !important; }
-        h3 { font-size: 1.05rem !important; font-weight: 700 !important; }
-        p, label, .stCaption { color: var(--av-muted); }
 
-        [data-testid="stVerticalBlock"] { gap: .78rem; }
-        [data-testid="stHorizontalBlock"] { gap: 1rem; }
-
-        [data-testid="stMetric"] {
-            background: rgba(255,255,255,.9);
-            border: 1px solid var(--av-line);
-            border-radius: 13px;
-            padding: 13px 15px;
-            min-height: 105px;
-            box-shadow: 0 4px 14px rgba(15, 35, 60, .035);
+        h1 {
+            font-size: clamp(2.2rem, 3.6vw, 2.85rem) !important;
+            font-weight: 800 !important;
+            line-height: 1.14 !important;
         }
+
+        h2 {
+            font-size: 1.5rem !important;
+            font-weight: 750 !important;
+        }
+
+        h3 {
+            font-size: 1.05rem !important;
+            font-weight: 700 !important;
+        }
+
+        p, label, .stCaption {
+            color: var(--av-muted);
+        }
+
+        /* Consistent Streamlit spacing */
+        [data-testid="stVerticalBlock"] {
+            gap: 0.9rem;
+        }
+
+        [data-testid="stHorizontalBlock"] {
+            gap: 1.1rem;
+        }
+
+        /* Metric cards */
+        [data-testid="stMetric"] {
+            background: rgba(255,255,255,.90);
+            border: 1px solid var(--av-line);
+            border-radius: 14px;
+            padding: 15px 16px;
+            min-height: 105px;
+            box-shadow: 0 5px 16px rgba(15,35,60,.04);
+        }
+
         [data-testid="stMetricLabel"] {
             color: #64748B !important;
             font-size: .72rem !important;
@@ -99,6 +132,7 @@ def inject_design_system():
             text-transform: uppercase;
             letter-spacing: .055em;
         }
+
         [data-testid="stMetricValue"] {
             color: #14243A !important;
             font-family: 'JetBrains Mono', monospace;
@@ -106,114 +140,115 @@ def inject_design_system():
             font-weight: 700;
         }
 
-        div[data-testid="stDataFrame"] {
-            border: 1px solid var(--av-line);
-            border-radius: 13px;
-            overflow: hidden;
-        }
-
-        .stButton > button, .stDownloadButton > button {
+        /* Buttons */
+        .stButton > button,
+        .stDownloadButton > button {
             border-radius: 10px;
-            min-height: 2.65rem;
+            min-height: 2.7rem;
             font-weight: 700;
             border: 1px solid #D5E0ED;
-            transition: all 150ms ease;
+            transition: all 160ms ease;
         }
+
         .stButton > button[kind="primary"] {
             background: linear-gradient(105deg, #0284C7, #2563EB);
             border: 0;
             color: white;
             box-shadow: 0 6px 16px rgba(2,132,199,.18);
         }
-        .stButton > button:hover, .stDownloadButton > button:hover {
+
+        .stButton > button:hover,
+        .stDownloadButton > button:hover {
             border-color: #0284C7;
             transform: translateY(-1px);
         }
 
+        /* File uploader */
         [data-testid="stFileUploader"] {
-            background: rgba(248,250,252,.9);
+            background: rgba(248,250,252,.92);
             border: 1.5px dashed #AFC3D8;
             border-radius: 13px;
-            padding: 9px 11px;
+            padding: 10px 12px;
         }
-        [data-testid="stFileUploader"]:hover { border-color: #0284C7; }
 
-        .av-topbar {
-            background: rgba(255,255,255,.82);
-            border: 1px solid rgba(203,213,225,.72);
-            border-radius: 13px;
-            padding: 10px 15px;
-            box-shadow: 0 4px 14px rgba(15,35,60,.035);
-            backdrop-filter: blur(12px);
+        [data-testid="stFileUploader"]:hover {
+            border-color: #0284C7;
         }
+
+        /* Navigation */
+        .av-topbar {
+            background: rgba(255,255,255,.86);
+            border: 1px solid rgba(203,213,225,.82);
+            border-radius: 15px;
+            padding: 12px 17px;
+            min-height: 58px;
+            box-shadow: 0 5px 18px rgba(15,35,60,.045);
+            backdrop-filter: blur(14px);
+        }
+
         .av-brand {
             color: #10233E;
-            font-size: 1.03rem;
+            font-size: 1.02rem;
             font-weight: 800;
             letter-spacing: -.035em;
         }
+
         .av-brand-mark {
             display: inline-flex;
-            width: 30px;
-            height: 30px;
+            width: 32px;
+            height: 32px;
             align-items: center;
             justify-content: center;
-            margin-right: 8px;
-            border-radius: 9px;
+            margin-right: 9px;
+            border-radius: 10px;
             color: white;
             background: linear-gradient(135deg,#0284C7,#2563EB);
             vertical-align: middle;
         }
+
         .av-nav-meta {
             color: #64748B;
             font-family: 'JetBrains Mono', monospace;
-            font-size: .68rem;
+            font-size: .67rem;
             font-weight: 600;
             letter-spacing: .045em;
             text-align: right;
-            padding-top: 7px;
         }
+
+        /* Hero text */
         .av-eyebrow {
             color: #0369A1;
             font-family: 'JetBrains Mono', monospace;
             font-size: .69rem;
             font-weight: 700;
             letter-spacing: .105em;
+            line-height: 1.6;
             text-transform: uppercase;
-            margin-bottom: .42rem;
+            margin-bottom: .65rem;
         }
+
         .av-lead {
             color: #586A80;
-            font-size: .98rem;
-            line-height: 1.65;
+            font-size: .96rem;
+            line-height: 1.75;
             max-width: 650px;
         }
+
         .av-chip {
             display: inline-block;
-            padding: 5px 9px;
-            margin: 3px 5px 2px 0;
-            border-radius: 7px;
+            padding: 6px 10px;
+            margin: 3px 5px 3px 0;
+            border-radius: 8px;
             background: #EAF5FC;
             border: 1px solid #D4EAF8;
             color: #075985;
             font-family: 'JetBrains Mono', monospace;
-            font-size: .67rem;
+            font-size: .65rem;
             font-weight: 700;
+            letter-spacing: .02em;
         }
-        .av-card {
-            background: var(--av-surface);
-            border: 1px solid var(--av-line);
-            border-radius: 15px;
-            padding: 17px 18px;
-            box-shadow: 0 5px 18px rgba(15,35,60,.045);
-        }
-        .av-upload-card {
-            background: rgba(255,255,255,.94);
-            border: 1px solid rgba(203,213,225,.9);
-            border-radius: 17px;
-            padding: 19px 19px 15px 19px;
-            box-shadow: 0 12px 30px rgba(15,35,60,.065);
-        }
+
+        /* System overview */
         .av-section-kicker {
             color: #64748B;
             font-family: 'JetBrains Mono', monospace;
@@ -222,47 +257,113 @@ def inject_design_system():
             letter-spacing: .09em;
             text-transform: uppercase;
         }
-        .av-capability {
-            min-height: 142px;
-            height: 100%;
-            background: rgba(255,255,255,.87);
+
+        .av-card {
+            background: var(--av-surface);
             border: 1px solid var(--av-line);
-            border-radius: 13px;
-            padding: 15px 15px 13px 15px;
-            box-shadow: 0 4px 13px rgba(15,35,60,.028);
+            border-radius: 14px;
+            padding: 17px 16px;
+            box-shadow: 0 5px 18px rgba(15,35,60,.045);
         }
+
+        /* Upload panel */
+        .av-upload-card {
+            background: rgba(255,255,255,.94);
+            border: 1px solid rgba(203,213,225,.90);
+            border-radius: 17px;
+            padding: 20px;
+            box-shadow: 0 12px 30px rgba(15,35,60,.065);
+        }
+
+        /* Capability cards */
+        .av-capability {
+            min-height: 150px;
+            height: 100%;
+            background: rgba(255,255,255,.89);
+            border: 1px solid var(--av-line);
+            border-radius: 14px;
+            padding: 17px 16px;
+            box-shadow: 0 5px 15px rgba(15,35,60,.035);
+            transition: transform 160ms ease, box-shadow 160ms ease;
+        }
+
+        .av-capability:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 23px rgba(15,35,60,.07);
+        }
+
         .av-cap-number {
             color: #0284C7;
             font-family: 'JetBrains Mono', monospace;
-            font-size: .72rem;
+            font-size: .70rem;
             font-weight: 800;
             letter-spacing: .06em;
         }
-        .av-cap-title { color: #152943; font-size: .91rem; font-weight: 750; margin: 8px 0 5px; }
-        .av-cap-desc { color: #64748B; font-size: .78rem; line-height: 1.48; min-height: 36px; }
+
+        .av-cap-title {
+            color: #152943;
+            font-size: .91rem;
+            font-weight: 750;
+            margin: 10px 0 6px;
+        }
+
+        .av-cap-desc {
+            color: #64748B;
+            font-size: .77rem;
+            line-height: 1.55;
+            min-height: 38px;
+        }
+
         .av-cap-foot {
             color: #94A3B8;
             border-top: 1px solid #EDF1F5;
-            margin-top: 12px;
-            padding-top: 9px;
+            margin-top: 13px;
+            padding-top: 10px;
             font-family: 'JetBrains Mono', monospace;
-            font-size: .59rem;
+            font-size: .58rem;
             letter-spacing: .065em;
         }
+
+        /* Data tables */
+        div[data-testid="stDataFrame"] {
+            border: 1px solid var(--av-line);
+            border-radius: 13px;
+            overflow: hidden;
+        }
+
+        /* Footer */
         .av-footer {
             color: #8290A3;
             font-size: .72rem;
-            line-height: 1.55;
+            line-height: 1.65;
             text-align: center;
-            padding-top: .2rem;
+            padding-top: .4rem;
         }
-        hr { border-color: rgba(203,213,225,.72); }
+
+        hr {
+            border-color: rgba(203,213,225,.72);
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .block-container {
+                padding-top: 1.5rem;
+                padding-left: 1rem;
+                padding-right: 1rem;
+            }
+
+            h1 {
+                font-size: 2rem !important;
+            }
+
+            .av-nav-meta {
+                font-size: .58rem;
+            }
+        }
         </style>
         """,
         unsafe_allow_html=True,
     )
-
-
 
 inject_design_system()
 
