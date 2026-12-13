@@ -259,13 +259,22 @@ def inject_aerovision_css(theme: str) -> None:
         }}
 
         /* Unified Solid White / Dark Curved Control Box */
-        div[data-testid="stVerticalBlock"]:has(> div > div > div > #top-control-anchor),
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor) {{
+        [data-testid="stVerticalBlock"]:has(#top-control-anchor),
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor),
+        [data-testid="stLayoutWrapper"]:has(#top-control-anchor) {{
             background-color: {"#0C1424" if is_dark else "#FFFFFF"} !important;
             border: 1px solid {border_col} !important;
             border-radius: 18px !important;
             padding: 18px 22px !important;
             box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04) !important;
+        }}
+
+        /* Keep inner nested layout blocks inside that box transparent so there is no double padding */
+        [data-testid="stVerticalBlock"]:has(#top-control-anchor) [data-testid="stVerticalBlock"] {{
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            box-shadow: none !important;
         }}
 
         /* Metrics & DataFrames */
