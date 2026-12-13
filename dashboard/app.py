@@ -306,6 +306,32 @@ def inject_aerovision_css(theme: str) -> None:
             color: {accent_indigo} !important;
         }}
 
+        /* Welcome Page: Unified Start Engine Analysis Solid Card */
+        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor),
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor),
+        [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor) {{
+            background-color: {"#0C1424" if is_dark else "#FFFFFF"} !important;
+            border: 1px solid {border_col} !important;
+            border-radius: 22px !important;
+            padding: 26px 28px !important;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05) !important;
+        }}
+
+        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stVerticalBlock"] {{
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }}
+
+        /* Dashed inner dropzone box for the CSV uploader */
+        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stFileUploader"] {{
+            background-color: {"rgba(15, 23, 42, 0.55)" if is_dark else "#F8FAFC"} !important;
+            border: 1.5px dashed {"#334155" if is_dark else "#CBD5E1"} !important;
+            border-radius: 16px !important;
+            padding: 20px 22px !important;
+        }}
+
         /* Streamlit Buttons & Active Nav Pills */
         .stButton > button {{
             border-radius: 14px !important;
