@@ -148,14 +148,17 @@ def inject_aerovision_css(theme: str) -> None:
             color: {text_primary} !important;
         }}
 
-        /* 2. Strip outer wrapper container backgrounds & borders so cards float directly on canvas */
+        /* 2. Strip outer wrapper container backgrounds & borders (including Streamlit Cloud) */
         [data-testid="stAppViewContainer"],
         [data-testid="stAppViewContainer"] > .main,
+        [data-testid="stAppViewContainer"] > section,
+        [data-testid="stAppViewBlockContainer"],
         [data-testid="stHeader"],
         header[data-testid="stHeader"],
         [data-testid="stToolbar"],
         [data-testid="stMain"],
         [data-testid="stMainBlockContainer"],
+        section.main > div,
         .main .block-container,
         .block-container {{
             background: transparent !important;
@@ -184,26 +187,6 @@ def inject_aerovision_css(theme: str) -> None:
         p, label, .stMarkdown, span {{
             color: {text_secondary};
         }}
-
-        /* 2. Strip outer wrapper container backgrounds & borders (including Streamlit Cloud) */
-        [data-testid="stAppViewContainer"],
-        [data-testid="stAppViewContainer"] > .main,
-        [data-testid="stAppViewContainer"] > section,
-        [data-testid="stAppViewBlockContainer"],
-        [data-testid="stHeader"],
-        header[data-testid="stHeader"],
-        [data-testid="stToolbar"],
-        [data-testid="stMain"],
-        [data-testid="stMainBlockContainer"],
-        section.main > div,
-        .main .block-container,
-        .block-container {
-            background: transparent !important;
-            background-color: transparent !important;
-            border: none !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-        }
 
         /* 3. Top Navigation Bar (Solid Floating White Card) */
         .aero-topbar {{
