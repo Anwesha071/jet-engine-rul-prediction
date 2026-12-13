@@ -280,11 +280,10 @@ def inject_aerovision_css(theme: str) -> None:
             color: {accent_indigo} !important;
         }}
 
-        /* Streamlit Buttons */
+        /* Streamlit Buttons & Active Nav Pills */
         .stButton > button {{
-            border-radius: 12px !important;
+            border-radius: 14px !important;
             font-weight: 600 !important;
-            border: 1px solid {border_col} !important;
             transition: all 0.18s ease !important;
         }}
 
@@ -293,7 +292,7 @@ def inject_aerovision_css(theme: str) -> None:
         .stButton > button[data-testid="stBaseButton-primary"] {{
             background-color: #2563EB !important;
             color: #FFFFFF !important;
-            border-color: #1D4ED8 !important;
+            border: 1px solid #1D4ED8 !important;
         }}
 
         .stButton > button[kind="primary"] *,
@@ -307,6 +306,20 @@ def inject_aerovision_css(theme: str) -> None:
         .stButton > button[data-testid="stBaseButton-primary"]:hover {{
             background-color: #1D4ED8 !important;
             border-color: #1E40AF !important;
+        }}
+
+        .stButton > button[kind="secondary"],
+        .stButton > button[data-testid="baseButton-secondary"],
+        .stButton > button[data-testid="stBaseButton-secondary"] {{
+            background-color: {card_bg} !important;
+            color: {text_primary} !important;
+            border: 1px solid {border_col} !important;
+        }}
+
+        .stButton > button[kind="secondary"] *,
+        .stButton > button[data-testid="baseButton-secondary"] *,
+        .stButton > button[data-testid="stBaseButton-secondary"] * {{
+            color: {text_primary} !important;
         }}
 
         /* Tabs */
@@ -1013,25 +1026,30 @@ else:
 
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
-    # Interactive View Navigation
+    # Interactive View Navigation (Segmented Pill Bar — No Radio Circles)
     tab_names = [
         "01 • RUL Prediction",
         "02 • Sensor Analysis",
         "03 • Engine Results",
         "04 • Overview",
     ]
-    active_tab = st.radio(
-        "Dashboard Views",
-        options=tab_names,
-        index=tab_names.index(st.session_state.active_tab)
-        if st.session_state.active_tab in tab_names
-        else 0,
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-    st.session_state.active_tab = active_tab
+    if st.session_state.active_tab not in tab_names:
+        st.session_state.active_tab = tab_names[0]
 
-    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+    nav_cols = st.columns(4, gap="small")
+    for idx, t_name in enumerate(tab_names):
+        is_active = st.session_state.active_tab == t_name
+        with nav_cols[idx]:
+            if st.button(
+                t_name,
+                key=f"nav_pill_{idx}",
+                type="primary" if is_active else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_tab = t_name
+                st.rerun()
+
+    active_tab = st.session_state.active_tab
 
     # --------------------------------------------------------
     # TAB 1: 01 • RUL PREDICTION
