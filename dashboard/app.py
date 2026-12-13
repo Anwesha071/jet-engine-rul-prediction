@@ -251,6 +251,13 @@ def inject_aerovision_css(theme: str) -> None:
             margin: 4px 0 12px 0;
         }}
 
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {card_bg} !important;
+            border: 1px solid {border_col} !important;
+            border-radius: 18px !important;
+            padding: 16px 20px !important;
+        }}
+
         /* Metrics & DataFrames */
         [data-testid="stMetric"] {{
             background: {card_bg} !important;
@@ -962,50 +969,51 @@ else:
     sensor_data: pd.DataFrame = st.session_state.sensor_df
     results: pd.DataFrame = st.session_state.results_df.copy()
 
-    # Top Dataset Status & Linked Engine Selector Bar
-    bar_c1, bar_c2, bar_c3 = st.columns([2.3, 1.3, 1.4])
-    with bar_c1:
-        source_badge = (
-            "SAMPLE FD001 DATA"
-            if st.session_state.dataset_source != "uploaded"
-            else "UPLOADED TELEMETRY"
-        )
-        st.markdown(
-            f"""
-            <div class="aero-card" style="padding:14px 18px; margin-bottom:0;">
-                <span class="aero-pill-indigo">{source_badge}</span>
-                <span style="margin-left:10px; font-weight:600;">{st.session_state.dataset_label}</span>
-                <div style="font-size:0.82rem; margin-top:4px; opacity:0.85;">
-                    {len(results)} engine(s) • {len(sensor_data):,} total sensor readings
+    # Top Dataset Status & Linked Engine Selector Bar (Inside Unified Curved Card)
+    with st.container(border=True):
+        bar_c1, bar_c2, bar_c3 = st.columns([2.3, 1.3, 1.4], gap="medium")
+        with bar_c1:
+            source_badge = (
+                "SAMPLE FD001 DATA"
+                if st.session_state.dataset_source != "uploaded"
+                else "UPLOADED TELEMETRY"
+            )
+            st.markdown(
+                f"""
+                <div style="padding-top:4px;">
+                    <span class="aero-pill-indigo">{source_badge}</span>
+                    <span style="margin-left:10px; font-weight:600;">{st.session_state.dataset_label}</span>
+                    <div style="font-size:0.82rem; margin-top:6px; opacity:0.85;">
+                        {len(results)} engine(s) • {len(sensor_data):,} total sensor readings
+                    </div>
                 </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+                """,
+                unsafe_allow_html=True,
+            )
 
-    with bar_c2:
-        engine_options = results["Engine Number"].tolist()
-        if st.session_state.selected_engine not in engine_options:
-            st.session_state.selected_engine = engine_options[0]
+        with bar_c2:
+            engine_options = results["Engine Number"].tolist()
+            if st.session_state.selected_engine not in engine_options:
+                st.session_state.selected_engine = engine_options[0]
 
-        chosen_engine = st.selectbox(
-            "Select an Engine (Synced Across All Views)",
-            options=engine_options,
-            index=engine_options.index(st.session_state.selected_engine),
-            format_func=lambda x: f"Engine Unit #{x}",
-        )
-        st.session_state.selected_engine = int(chosen_engine)
+            chosen_engine = st.selectbox(
+                "Select an Engine (Synced Across All Views)",
+                options=engine_options,
+                index=engine_options.index(st.session_state.selected_engine),
+                format_func=lambda x: f"Engine Unit #{x}",
+            )
+            st.session_state.selected_engine = int(chosen_engine)
 
-    with bar_c3:
-        crit_threshold = st.slider(
-            "Critical RUL Threshold (Cycles)",
-            min_value=10,
-            max_value=45,
-            value=20,
-            step=5,
-            help="Default demonstration thresholds are 20 cycles (Critical) and 50 cycles (Warning).",
-        )
-        warn_threshold = max(crit_threshold + 15, 50)
+        with bar_c3:
+            crit_threshold = st.slider(
+                "Critical RUL Threshold (Cycles)",
+                min_value=10,
+                max_value=45,
+                value=20,
+                step=5,
+                help="Default demonstration thresholds are 20 cycles (Critical) and 50 cycles (Warning).",
+            )
+            warn_threshold = max(crit_threshold + 15, 50)
 
     # Enrich results with dynamic health tier
     def tier_label(r: float) -> str:
