@@ -66,7 +66,8 @@ def inject_design_system():
 
         .block-container {
             max-width: 1200px;
-            padding-top: 1.15rem;
+            /* Extra space keeps the first row clear of Streamlit's top toolbar. */
+            padding-top: 3.5rem;
             padding-bottom: 2.25rem;
         }
 
