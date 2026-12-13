@@ -280,7 +280,7 @@ def show_landing_page():
         "maintenance needs."
     )
 
-    
+   
     # Jet engine background hero section
     if IMAGE_PATH.exists():
 
