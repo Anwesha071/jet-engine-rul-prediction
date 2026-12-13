@@ -116,9 +116,9 @@ def inject_aerovision_css(theme: str) -> None:
     is_dark = theme == "dark"
     bg_canvas = "#050914" if is_dark else "#F8FAFC"
     bg_gradient = (
-        "linear-gradient(180deg, #09152B 0%, #060D1D 28%, #050914 100%)"
+        "linear-gradient(180deg, #0B1933 0%, #081226 48%, #060D1D 72%, #050914 100%)"
         if is_dark
-        else "linear-gradient(180deg, #e8f1fb 0%, #f4f8fc 25%, #f8fafc 100%)"
+        else "linear-gradient(180deg, #dbeafe 0%, #e7f1fd 32%, #f1f6fd 52%, #f8fafc 78%, #ffffff 100%)"
     )
     card_bg = "#0C1424" if is_dark else "#FFFFFF"
     subcard_bg = "#08101E" if is_dark else "#F8FAFC"
