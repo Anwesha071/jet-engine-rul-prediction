@@ -891,9 +891,8 @@ if st.session_state.active_view == "welcome":
 
         with st.expander("View Required CSV Format"):
             st.code(
-                "unit_number, time_in_cycles, op_setting_1..3, sensor_1..21
-"
-                "1, 142, -0.0007, -0.0004, 100.0, 518.67, 642.85, ..., 23.21",
+                """unit_number, time_in_cycles, op_setting_1..3, sensor_1..21
+1, 142, -0.0007, -0.0004, 100.0, 518.67, 642.85, ..., 23.21""",
                 language="text",
             )
 
