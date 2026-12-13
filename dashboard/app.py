@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import math
 
 import preprocessing
 from preprocessing import (
@@ -670,8 +671,26 @@ def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
             )
         cycle_features = data[["unit_number", "time_in_cycles"] + FINAL_FEATURES].copy()
 
-    X_hist = cycle_features[feature_list]
-    preds = np.clip(xgb_model.predict(X_hist), 0, 125)
+    missing_features = [
+    feature for feature in feature_list
+    if feature not in cycle_features.columns
+]
+
+if missing_features:
+    raise ValueError(
+        f"Missing trajectory features: {missing_features}"
+    )
+
+X_hist = cycle_features[feature_list]
+
+if X_hist.empty or not np.isfinite(
+    X_hist.to_numpy(dtype=float)
+).all():
+    raise ValueError(
+        "Invalid or non-finite values found in trajectory features."
+    )
+
+preds = np.clip(xgb_model.predict(X_hist), 0, 125)
 
     return pd.DataFrame(
         {
@@ -680,9 +699,18 @@ def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
         }
     )
 
+def clear_active_dataset():
+    """Clear all active dataset and prediction information."""
+    st.session_state.sensor_df = None
+    st.session_state.results_df = None
+    st.session_state.dataset_source = None
+    st.session_state.dataset_label = ""
+    st.session_state.uploaded_file_hash = None
+    st.session_state.selected_engine = None
+
 
 def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
-    """Loads SAMPLE_DATA_PATH (or clearly marked synthetic demo fallback) and opens dashboard."""
+    """Load the sample CSV or synthetic demo fallback and open the dashboard."""
     try:
         if SAMPLE_DATA_PATH.exists():
             raw_sample = pd.read_csv(SAMPLE_DATA_PATH)
@@ -694,16 +722,22 @@ def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
             label = "Synthetic Demo Telemetry (Simulated FD001-Like Fallback)"
 
         clean_df, results_df = validate_and_run_pipeline(raw_sample)
+
         st.session_state.sensor_df = clean_df
         st.session_state.results_df = results_df
         st.session_state.dataset_source = source_tag
         st.session_state.dataset_label = label
         st.session_state.uploaded_file_hash = None
-        st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
+        st.session_state.selected_engine = int(
+            results_df["Engine Number"].iloc[0]
+        )
         st.session_state.active_tab = target_tab
         st.session_state.active_view = "dashboard"
+
         return True
+
     except Exception as exc:
+        clear_active_dataset()
         st.error(f"Unable to load dataset: {exc}")
         return False
 
@@ -953,10 +987,12 @@ if st.session_state.active_view == "welcome":
                         st.session_state.active_tab = "01 • RUL Prediction"
                         st.session_state.active_view = "dashboard"
                         st.rerun()
-
+                
                 except Exception as err:
-                    st.session_state.uploaded_file_hash = None
-                    st.error(f"Unable to process the uploaded sensor data: {err}")
+                    clear_active_dataset()
+                    st.error(
+                        f"Unable to process the uploaded sensor data: {err}"
+                    )
 
             st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
 
@@ -1008,7 +1044,8 @@ if st.session_state.active_view == "welcome":
                     <span class="aero-pill">4 ANALYTICAL VIEWS</span>
                 </div>
                 <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
-                    Jump directly into any view below—if no CSV is uploaded yet, the sample telemetry dataset loads automatically.
+                    Explore the four analytical views below. If no dataset is loaded,
+select any view to load the available sample or synthetic demo telemetry.
                 </p>
             </div>
             """,
@@ -1624,13 +1661,13 @@ else:
                 unsafe_allow_html=True,
             )
 
-        # Verified Offline Test-Set Evaluation Metrics from models/final_model_metadata.json
+        # Recorded Evaluation Metrics from models/final_model_metadata.json
         if isinstance(model_metadata, dict) and isinstance(model_metadata.get("models"), dict):
             dataset_name = model_metadata.get("dataset", "NASA C-MAPSS FD001")
             train_eng = model_metadata.get("training_engines")
             train_obs = model_metadata.get("training_observations")
             meta_subtitle = (
-                f"Recorded offline test-set evaluation metrics from <code>models/final_model_metadata.json</code>"
+                f"Recorded model evaluation metrics from <code>models/final_model_metadata.json</code>"
                 + (
                     f" ({dataset_name}, trained on {train_eng} engines / {train_obs:,} observations)."
                     if isinstance(train_eng, int) and isinstance(train_obs, int)
@@ -1642,17 +1679,22 @@ else:
                 <div class="aero-card" style="padding-bottom:14px;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
                         <div>
-                            <h4 style="margin:0;">Recorded Offline Test-Set Evaluation Metrics</h4>
+                            <h4 style="margin:0;">Recorded Model Evaluation Metrics</h4>
                             <p style="font-size:0.86rem; margin:4px 0 0 0;">
                                 {meta_subtitle}
                             </p>
                         </div>
-                        <span class="aero-pill-indigo">METADATA VERIFIED</span>
+                        <span class="aero-pill-indigo">METADATA LOADED</span>
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
+            def safe_metric(value, digits=4):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if math.isfinite(float(value)):
+            return round(float(value), digits)
+    return None
 
             eval_rows = []
             for m_name, m_stats in model_metadata["models"].items():
@@ -1665,10 +1707,10 @@ else:
                         {
                             "Model": m_name,
                             "Active in App": "Yes (Primary)" if m_name == "XGBoost" else "Benchmark Only",
-                            "Test MAE (Cycles)": round(float(mae_val), 4) if isinstance(mae_val, (int, float)) else None,
-                            "Test RMSE (Cycles)": round(float(rmse_val), 4) if isinstance(rmse_val, (int, float)) else None,
-                            "Test R²": round(float(r2_val), 4) if isinstance(r2_val, (int, float)) else None,
-                            "NASA Asymmetric Score": round(float(nasa_val), 2) if isinstance(nasa_val, (int, float)) else None,
+                            "Test MAE (Cycles)": safe_metric(mae_val, 4),
+                            "Test RMSE (Cycles)": safe_metric(rmse_val, 4),
+                            "Test R²": safe_metric(r2_val, 4),
+                            "NASA Asymmetric Score": safe_metric(nasa_val, 2),
                         }
                     )
             if eval_rows:
