@@ -74,10 +74,25 @@ def inject_design_system():
 
         /* Main page spacing */
         .block-container {
-            max-width: 1200px;
-            padding-top: 2.8rem;
-            padding-bottom: 2.5rem;
+        max-width: 100% !important;
+        width: 100% !important;
+        padding-top: 2.8rem !important;
+        padding-bottom: 2.5rem !important;
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
+        margin: 0 !important;
         }
+        [data-testid="stAppViewContainer"] {
+    width: 100%;
+}
+
+[data-testid="stMain"] {
+    width: 100%;
+}
+
+[data-testid="stMainBlockContainer"] {
+    max-width: 100% !important;
+}
 
         /* Typography */
         h1, h2, h3, h4 {
