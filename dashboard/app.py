@@ -332,6 +332,50 @@ def inject_aerovision_css(theme: str) -> None:
             color: {accent_indigo} !important;
         }}
 
+        /* Horizontal Radio as Segmented Pill Bar (Dashboard Views) */
+        div[data-testid="stRadio"] > div[role="radiogroup"] {{
+            background: {card_bg} !important;
+            border: 1px solid {border_col} !important;
+            border-radius: 18px !important;
+            padding: 6px 8px !important;
+            gap: 8px !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+        }}
+
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label {{
+            background: transparent !important;
+            border-radius: 12px !important;
+            padding: 8px 18px !important;
+            margin: 0 !important;
+            cursor: pointer !important;
+            transition: all 0.18s ease !important;
+        }}
+
+        /* Hide the circular radio dot */
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {{
+            display: none !important;
+        }}
+
+        /* Tab label typography */
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label p {{
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.85rem !important;
+            font-weight: 600 !important;
+            color: {text_primary} !important;
+            margin: 0 !important;
+        }}
+
+        /* Active selected pill */
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) {{
+            background-color: #3730A3 !important;
+        }}
+
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) p {{
+            color: #FFFFFF !important;
+        }}
+
         /* File Uploader */
         [data-testid="stFileUploader"] section {{
             background: {subcard_bg} !important;
