@@ -671,26 +671,26 @@ def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
             )
         cycle_features = data[["unit_number", "time_in_cycles"] + FINAL_FEATURES].copy()
 
-    missing_features = [
-    feature for feature in feature_list
-    if feature not in cycle_features.columns
-]
+        missing_features = [
+        feature for feature in feature_list
+        if feature not in cycle_features.columns
+    ]
 
-if missing_features:
-    raise ValueError(
-        f"Missing trajectory features: {missing_features}"
-    )
+    if missing_features:
+        raise ValueError(
+            f"Missing trajectory features: {missing_features}"
+        )
 
-X_hist = cycle_features[feature_list]
+    X_hist = cycle_features[feature_list]
 
-if X_hist.empty or not np.isfinite(
-    X_hist.to_numpy(dtype=float)
-).all():
-    raise ValueError(
-        "Invalid or non-finite values found in trajectory features."
-    )
+    if X_hist.empty or not np.isfinite(
+        X_hist.to_numpy(dtype=float)
+    ).all():
+        raise ValueError(
+            "Invalid or non-finite values found in trajectory features."
+        )
 
-preds = np.clip(xgb_model.predict(X_hist), 0, 125)
+    preds = np.clip(xgb_model.predict(X_hist), 0, 125)
 
     return pd.DataFrame(
         {
@@ -698,6 +698,7 @@ preds = np.clip(xgb_model.predict(X_hist), 0, 125)
             "predicted_rul": np.round(preds, 2),
         }
     )
+
 
 def clear_active_dataset():
     """Clear all active dataset and prediction information."""
@@ -1661,11 +1662,12 @@ else:
                 unsafe_allow_html=True,
             )
 
-        # Recorded Evaluation Metrics from models/final_model_metadata.json
+                # Recorded Evaluation Metrics from models/final_model_metadata.json
         if isinstance(model_metadata, dict) and isinstance(model_metadata.get("models"), dict):
             dataset_name = model_metadata.get("dataset", "NASA C-MAPSS FD001")
             train_eng = model_metadata.get("training_engines")
             train_obs = model_metadata.get("training_observations")
+
             meta_subtitle = (
                 f"Recorded model evaluation metrics from <code>models/final_model_metadata.json</code>"
                 + (
@@ -1674,6 +1676,7 @@ else:
                     else f" ({dataset_name})."
                 )
             )
+
             st.markdown(
                 f"""
                 <div class="aero-card" style="padding-bottom:14px;">
@@ -1690,11 +1693,6 @@ else:
                 """,
                 unsafe_allow_html=True,
             )
-            def safe_metric(value, digits=4):
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if math.isfinite(float(value)):
-            return round(float(value), digits)
-    return None
 
             eval_rows = []
             for m_name, m_stats in model_metadata["models"].items():
@@ -1703,6 +1701,7 @@ else:
                     rmse_val = m_stats.get("official_test_rmse")
                     r2_val = m_stats.get("official_test_r2")
                     nasa_val = m_stats.get("official_test_nasa_score")
+
                     eval_rows.append(
                         {
                             "Model": m_name,
@@ -1713,13 +1712,17 @@ else:
                             "NASA Asymmetric Score": safe_metric(nasa_val, 2),
                         }
                     )
+
             if eval_rows:
-                st.dataframe(pd.DataFrame(eval_rows), use_container_width=True, hide_index=True)
+                st.dataframe(
+                    pd.DataFrame(eval_rows),
+                    use_container_width=True,
+                    hide_index=True
+                )
 
         st.markdown("### Active Sensor Data Preview")
         st.dataframe(sensor_data.head(10), use_container_width=True, hide_index=True)
         st.write(f"Total sensor readings: {len(sensor_data):,}")
-
 
 # ============================================================
 # 10. ACADEMIC PROJECT FOOTER
