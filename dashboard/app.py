@@ -129,8 +129,8 @@ def inject_aerovision_css(theme: str) -> None:
         else "0 2px 10px rgba(15, 23, 42, 0.04)"
     )
     text_primary = "#F8FAFC" if is_dark else "#0F172A"
-    text_secondary = "#CBD5E1" if is_dark else "#334155"
-    text_muted = "#94A3B8" if is_dark else "#64748B"
+    text_secondary = "#CBD5E1" if is_dark else "#1E293B"
+    text_muted = "#94A3B8" if is_dark else "#475569"
     accent_indigo = "#818CF8" if is_dark else "#4338CA"
     accent_cyan = "#38BDF8" if is_dark else "#0369A1"
 
