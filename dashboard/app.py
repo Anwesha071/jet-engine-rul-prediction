@@ -2,11 +2,12 @@ import json
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from preprocessing import prepare_engine_features
+from preprocessing import FINAL_FEATURES, ROLLING_WINDOW, SELECTED_FEATURES, prepare_engine_features
 
 
 # ============================================================
@@ -28,6 +29,7 @@ st.set_page_config(
 BASE_DIR = Path(__file__).parent
 MODEL_PATH = BASE_DIR / "models" / "xgboost_final.joblib"
 FEATURE_PATH = BASE_DIR / "models" / "feature_list.json"
+METADATA_PATH = BASE_DIR / "models" / "final_model_metadata.json"
 SAMPLE_DATA_PATH = BASE_DIR / "assets" / "sample_engine_sensor_data.csv"
 
 PREFERRED_SENSORS = [
@@ -42,6 +44,7 @@ SENSOR_LABELS = {
     "sensor_2": "LPC Outlet Temp (°R)",
     "sensor_3": "HPC Outlet Temp (°R)",
     "sensor_4": "LPT Outlet Temp (°R)",
+    "sensor_6": "Bypass Duct Pressure (psia)",
     "sensor_7": "HPC Outlet Pressure (psia)",
     "sensor_8": "Physical Fan Speed (rpm)",
     "sensor_9": "Physical Core Speed (rpm)",
@@ -54,6 +57,8 @@ SENSOR_LABELS = {
     "sensor_20": "HPT Coolant Bleed (lbm/s)",
     "sensor_21": "LPT Coolant Bleed (lbm/s)",
 }
+
+REQUIRED_INPUT_COLUMNS = ["unit_number", "time_in_cycles"] + SELECTED_FEATURES
 
 
 # ============================================================
@@ -216,6 +221,18 @@ def inject_aerovision_css(theme: str) -> None:
             display: inline-block;
         }}
 
+        .aero-pill-amber {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 5px 12px;
+            border-radius: 10px;
+            background: rgba(245, 158, 11, 0.15);
+            color: {"#FBBF24" if is_dark else "#B45309"};
+            border: 1px solid rgba(245, 158, 11, 0.40);
+            display: inline-block;
+        }}
+
         /* AeroVision Cards */
         .aero-card {{
             background: {card_bg};
@@ -251,13 +268,6 @@ def inject_aerovision_css(theme: str) -> None:
             margin: 4px 0 12px 0;
         }}
 
-        [data-testid="stVerticalBlockBorderWrapper"] {{
-            background: {card_bg} !important;
-            border: 1px solid {border_col} !important;
-            border-radius: 18px !important;
-            padding: 16px 20px !important;
-        }}
-
         /* Unified Solid White / Dark Curved Control Box */
         [data-testid="stVerticalBlock"]:has(#top-control-anchor),
         [data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor),
@@ -269,12 +279,37 @@ def inject_aerovision_css(theme: str) -> None:
             box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04) !important;
         }}
 
-        /* Keep inner nested layout blocks inside that box transparent so there is no double padding */
         [data-testid="stVerticalBlock"]:has(#top-control-anchor) [data-testid="stVerticalBlock"] {{
             background-color: transparent !important;
             border: none !important;
             padding: 0 !important;
             box-shadow: none !important;
+        }}
+
+        /* Welcome Page: Unified Start Engine Analysis Solid Card */
+        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor),
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor),
+        [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor) {{
+            background-color: {"#0C1424" if is_dark else "#FFFFFF"} !important;
+            border: 1px solid {border_col} !important;
+            border-radius: 22px !important;
+            padding: 26px 28px !important;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05) !important;
+        }}
+
+        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stVerticalBlock"] {{
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }}
+
+        /* Dashed inner dropzone box for the CSV uploader */
+        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stFileUploader"] {{
+            background-color: {"rgba(15, 23, 42, 0.55)" if is_dark else "#F8FAFC"} !important;
+            border: 1.5px dashed {"#334155" if is_dark else "#CBD5E1"} !important;
+            border-radius: 16px !important;
+            padding: 20px 22px !important;
         }}
 
         /* Metrics & DataFrames */
@@ -304,32 +339,6 @@ def inject_aerovision_css(theme: str) -> None:
         [data-testid="stMetricDelta"] {{
             font-size: 0.8rem !important;
             color: {accent_indigo} !important;
-        }}
-
-        /* Welcome Page: Unified Start Engine Analysis Solid Card */
-        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor),
-        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor),
-        [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor) {{
-            background-color: {"#0C1424" if is_dark else "#FFFFFF"} !important;
-            border: 1px solid {border_col} !important;
-            border-radius: 22px !important;
-            padding: 26px 28px !important;
-            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05) !important;
-        }}
-
-        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stVerticalBlock"] {{
-            background-color: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-            box-shadow: none !important;
-        }}
-
-        /* Dashed inner dropzone box for the CSV uploader */
-        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stFileUploader"] {{
-            background-color: {"rgba(15, 23, 42, 0.55)" if is_dark else "#F8FAFC"} !important;
-            border: 1.5px dashed {"#334155" if is_dark else "#CBD5E1"} !important;
-            border-radius: 16px !important;
-            padding: 20px 22px !important;
         }}
 
         /* Streamlit Buttons & Active Nav Pills */
@@ -374,88 +383,6 @@ def inject_aerovision_css(theme: str) -> None:
             color: {text_primary} !important;
         }}
 
-        /* Tabs */
-        .stTabs [data-baseweb="tab-list"] {{
-            gap: 8px;
-            background: {card_bg};
-            padding: 6px;
-            border-radius: 14px;
-            border: 1px solid {border_col};
-        }}
-
-        .stTabs [data-baseweb="tab"] {{
-            font-family: 'JetBrains Mono', monospace !important;
-            font-size: 0.8rem !important;
-            font-weight: 600 !important;
-            border-radius: 10px !important;
-            padding: 8px 16px !important;
-            color: {text_muted} !important;
-        }}
-
-        .stTabs [aria-selected="true"] {{
-            background-color: rgba(99, 102, 241, 0.18) !important;
-            color: {accent_indigo} !important;
-        }}
-
-        /* Horizontal Radio as Segmented Pill Bar (Keep • dots, remove radio circles) */
-        div[data-testid="stRadio"] {{
-            width: 100% !important;
-        }}
-
-        div[data-testid="stRadio"] > div[role="radiogroup"] {{
-            width: 100% !important;
-            background: {card_bg} !important;
-            border: 1px solid {border_col} !important;
-            border-radius: 20px !important;
-            padding: 8px 12px !important;
-            gap: 10px !important;
-            display: flex !important;
-            flex-wrap: wrap !important;
-            align-items: center !important;
-            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
-        }}
-
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label {{
-            background: transparent !important;
-            border-radius: 14px !important;
-            padding: 10px 20px !important;
-            margin: 0 !important;
-            cursor: pointer !important;
-            transition: all 0.18s ease !important;
-        }}
-
-        /* Remove the circular radio button */
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {{
-            display: none !important;
-        }}
-
-        /* Inactive tab text */
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label p,
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label span {{
-            font-family: 'JetBrains Mono', monospace !important;
-            font-size: 0.88rem !important;
-            font-weight: 600 !important;
-            color: {text_primary} !important;
-            margin: 0 !important;
-        }}
-
-        /* Subtle hover on inactive tabs */
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label:hover {{
-            background: rgba(99, 102, 241, 0.08) !important;
-        }}
-
-        /* Active tab highlight pill */
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked),
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] {{
-            background-color: #3730A3 !important;
-        }}
-
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) p,
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) span,
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] p,
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] span {{
-            color: #FFFFFF !important;
-        }}
         /* File Uploader */
         [data-testid="stFileUploader"] section {{
             background: {subcard_bg} !important;
@@ -472,7 +399,7 @@ inject_aerovision_css(st.session_state.theme_mode)
 
 
 # ============================================================
-# 5. MODEL & FEATURE LOADING (PRESERVED FROM app_backup.py)
+# 5. MODEL, FEATURE LIST & METADATA LOADING
 # ============================================================
 
 @st.cache_resource
@@ -483,18 +410,30 @@ def load_model():
 @st.cache_data
 def load_feature_list():
     with open(FEATURE_PATH, "r", encoding="utf-8") as file:
-        feature_list = json.load(file)
+        loaded_features = json.load(file)
 
-    if not isinstance(feature_list, list):
+    if not isinstance(loaded_features, list):
         raise ValueError("The feature list must be a JSON list.")
-    if len(feature_list) != 22:
+    if len(loaded_features) != 22:
         raise ValueError("The feature list must contain exactly 22 features.")
-    if not all(isinstance(feature, str) for feature in feature_list):
+    if not all(isinstance(feature, str) for feature in loaded_features):
         raise ValueError("All feature names must be strings.")
-    if len(set(feature_list)) != len(feature_list):
+    if len(set(loaded_features)) != len(loaded_features):
         raise ValueError("The feature list contains duplicate names.")
+    if loaded_features != FINAL_FEATURES:
+        raise ValueError(
+            "Saved feature_list.json does not match preprocessing.FINAL_FEATURES order."
+        )
 
-    return feature_list
+    return loaded_features
+
+
+@st.cache_data
+def load_model_metadata():
+    if not METADATA_PATH.exists():
+        return None
+    with open(METADATA_PATH, "r", encoding="utf-8") as file:
+        return json.load(file)
 
 
 try:
@@ -513,15 +452,19 @@ except Exception as error:
     feature_list = None
     feature_error = str(error)
 
+model_metadata = load_model_metadata()
+
 
 # ============================================================
 # 6. DATA VALIDATION, PIPELINE INFERENCE & SAMPLE FALLBACK
 # ============================================================
 
 def build_synthetic_fd001_fallback() -> pd.DataFrame:
-    """Fallback sample generator if assets/sample_engine_sensor_data.csv is absent."""
-    import numpy as np
-
+    """
+    Synthetic demo fallback generator matching the exact schema expected by
+    preprocessing.py (operational_setting_1..2 and all 15 selected sensors).
+    Clearly labeled as synthetic demo data whenever used.
+    """
     rng = np.random.default_rng(42)
     rows = []
     unit_configs = [
@@ -541,12 +484,12 @@ def build_synthetic_fd001_fallback() -> pd.DataFrame:
             row = {
                 "unit_number": unit_id,
                 "time_in_cycles": c,
-                "op_setting_1": round(float(rng.normal(0.0, 0.002)), 4),
-                "op_setting_2": round(float(rng.normal(0.0, 0.0003)), 4),
-                "op_setting_3": 100.0,
+                "operational_setting_1": round(float(rng.normal(0.0, 0.002)), 4),
+                "operational_setting_2": round(float(rng.normal(0.0, 0.0003)), 4),
                 "sensor_2": round(641.8 + 2.4 * wear + float(rng.normal(0, 0.25)), 2),
                 "sensor_3": round(1580.0 + 28.0 * wear + float(rng.normal(0, 2.2)), 2),
                 "sensor_4": round(1398.0 + 34.0 * wear + float(rng.normal(0, 2.4)), 2),
+                "sensor_6": round(21.61 + float(rng.normal(0, 0.002)), 3),
                 "sensor_7": round(554.5 - 4.2 * wear + float(rng.normal(0, 0.35)), 2),
                 "sensor_8": round(2388.02 + 0.32 * wear + float(rng.normal(0, 0.03)), 2),
                 "sensor_9": round(9045.0 + 48.0 * wear + float(rng.normal(0, 3.5)), 2),
@@ -564,39 +507,76 @@ def build_synthetic_fd001_fallback() -> pd.DataFrame:
 
 
 def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Validate sensor CSV and run prepare_engine_features + XGBoost prediction."""
-    if raw_df.empty:
-        raise ValueError("The CSV file contains no data.")
+    """
+    Validate sensor CSV strictly (schema, integer engine/cycle IDs, duplicates,
+    and missing/non-numeric sensor values) before running prepare_engine_features
+    and XGBoost inference.
+    """
+    if raw_df is None or raw_df.empty:
+        raise ValueError("The CSV file contains no data rows.")
 
     df = raw_df.copy()
 
-    # Support alternate column naming if someone uploads unit_id / cycle
-    rename_map = {}
-    if "unit_number" not in df.columns and "unit_id" in df.columns:
-        rename_map["unit_id"] = "unit_number"
-    if "time_in_cycles" not in df.columns and "cycle" in df.columns:
-        rename_map["cycle"] = "time_in_cycles"
-    if rename_map:
-        df = df.rename(columns=rename_map)
-
-    required_columns = ["unit_number", "time_in_cycles"]
-    missing_columns = [c for c in required_columns if c not in df.columns]
+    # Check exact schema expected by preprocessing.py
+    missing_columns = [c for c in REQUIRED_INPUT_COLUMNS if c not in df.columns]
     if missing_columns:
-        raise ValueError(f"Missing required columns: {missing_columns}")
+        raise ValueError(
+            f"Missing required column(s): {missing_columns}. "
+            "Ensure the file includes unit_number, time_in_cycles, "
+            "operational_setting_1..2, and all 15 required sensor channels."
+        )
 
-    df["unit_number"] = pd.to_numeric(df["unit_number"], errors="coerce")
-    df["time_in_cycles"] = pd.to_numeric(df["time_in_cycles"], errors="coerce")
-    df = df.dropna(subset=["unit_number", "time_in_cycles"])
+    # Validate unit_number and time_in_cycles without silently dropping invalid rows
+    unit_num = pd.to_numeric(df["unit_number"], errors="coerce")
+    cycle_num = pd.to_numeric(df["time_in_cycles"], errors="coerce")
 
-    if df.empty:
-        raise ValueError("No valid engine numbers or operating cycles were found.")
-    if (df["unit_number"] <= 0).any():
-        raise ValueError("Engine numbers must be positive.")
-    if (df["time_in_cycles"] <= 0).any():
-        raise ValueError("Operating cycles must be positive.")
+    invalid_id_mask = unit_num.isna() | cycle_num.isna()
+    if invalid_id_mask.any():
+        bad_count = int(invalid_id_mask.sum())
+        raise ValueError(
+            f"Found {bad_count} row(s) with missing or non-numeric "
+            "`unit_number` or `time_in_cycles` values. All rows must be valid."
+        )
 
-    df["unit_number"] = df["unit_number"].astype(int)
-    df["time_in_cycles"] = df["time_in_cycles"].astype(int)
+    non_int_mask = ((unit_num % 1) != 0) | ((cycle_num % 1) != 0)
+    if non_int_mask.any():
+        bad_count = int(non_int_mask.sum())
+        raise ValueError(
+            f"Found {bad_count} row(s) where `unit_number` or `time_in_cycles` "
+            "is not an integer."
+        )
+
+    if (unit_num <= 0).any() or (cycle_num <= 0).any():
+        raise ValueError("All `unit_number` and `time_in_cycles` values must be positive integers (>= 1).")
+
+    df["unit_number"] = unit_num.astype(int)
+    df["time_in_cycles"] = cycle_num.astype(int)
+
+    # Reject duplicate (unit_number, time_in_cycles) pairs
+    dup_mask = df.duplicated(subset=["unit_number", "time_in_cycles"], keep=False)
+    if dup_mask.any():
+        dup_count = int(dup_mask.sum())
+        sample_dups = (
+            df.loc[dup_mask, ["unit_number", "time_in_cycles"]]
+            .drop_duplicates()
+            .head(3)
+            .to_dict("records")
+        )
+        raise ValueError(
+            f"Found {dup_count} duplicate (unit_number, time_in_cycles) row(s), "
+            f"e.g. {sample_dups}. Each engine cycle must be unique."
+        )
+
+    # Comprehensively validate all 17 model input sensor/setting columns
+    for col in SELECTED_FEATURES:
+        numeric_col = pd.to_numeric(df[col], errors="coerce")
+        bad_mask = numeric_col.isna() | ~np.isfinite(numeric_col)
+        if bad_mask.any():
+            bad_count = int(bad_mask.sum())
+            raise ValueError(
+                f"Column `{col}` contains {bad_count} missing, non-numeric, or infinite value(s)."
+            )
+        df[col] = numeric_col
 
     if not model_loaded or feature_list is None:
         raise RuntimeError(
@@ -604,13 +584,16 @@ def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
             "or 22-feature list could not be loaded from disk."
         )
 
+    # Chronological sorting and feature engineering via preprocessing.py
+    df = df.sort_values(["unit_number", "time_in_cycles"]).reset_index(drop=True)
     engine_features = prepare_engine_features(df)
+
     if engine_features.empty:
-        raise ValueError("No valid engine records were found after feature engineering.")
+        raise ValueError("No valid engine records were produced after feature engineering.")
 
     missing_features = [f for f in feature_list if f not in engine_features.columns]
     if missing_features:
-        raise ValueError(f"Missing model features: {missing_features}")
+        raise ValueError(f"Missing engineered model features: {missing_features}")
 
     X_input = engine_features[feature_list]
     predictions = xgb_model.predict(X_input)
@@ -630,8 +613,35 @@ def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     return df, results
 
 
+@st.cache_data(show_spinner=False)
+def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Generate genuine historical RUL predictions at every operating cycle of a single
+    engine by applying the exact same rolling-window feature calculation and XGBoost
+    model sequentially across its recorded history.
+    """
+    if engine_df.empty or not model_loaded or feature_list is None:
+        return pd.DataFrame(columns=["time_in_cycles", "predicted_rul"])
+
+    data = engine_df.sort_values("time_in_cycles").copy()
+    for sensor in ["sensor_11", "sensor_4", "sensor_12", "sensor_7", "sensor_15"]:
+        data[f"{sensor}_rolling_mean"] = (
+            data[sensor].rolling(window=ROLLING_WINDOW, min_periods=1).mean()
+        )
+
+    X_hist = data[feature_list]
+    preds = np.clip(xgb_model.predict(X_hist), 0, 125)
+
+    return pd.DataFrame(
+        {
+            "time_in_cycles": data["time_in_cycles"].astype(int).values,
+            "predicted_rul": np.round(preds, 2),
+        }
+    )
+
+
 def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
-    """Loads SAMPLE_DATA_PATH (or demo fallback) and navigates directly to the requested dashboard tab."""
+    """Loads SAMPLE_DATA_PATH (or clearly marked synthetic demo fallback) and opens dashboard."""
     try:
         if SAMPLE_DATA_PATH.exists():
             raw_sample = pd.read_csv(SAMPLE_DATA_PATH)
@@ -640,7 +650,7 @@ def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
         else:
             raw_sample = build_synthetic_fd001_fallback()
             source_tag = "synthetic_demo"
-            label = "Sample FD001 Telemetry (Built-in Demo Set)"
+            label = "Synthetic Demo Telemetry (Simulated FD001-Like Fallback)"
 
         clean_df, results_df = validate_and_run_pipeline(raw_sample)
         st.session_state.sensor_df = clean_df
@@ -652,7 +662,7 @@ def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
         st.session_state.active_view = "dashboard"
         return True
     except Exception as exc:
-        st.error(f"Unable to load sample dataset: {exc}")
+        st.error(f"Unable to load dataset: {exc}")
         return False
 
 
@@ -662,21 +672,21 @@ def classify_health(rul: float, crit_thresh: int = 20, warn_thresh: int = 50):
             "Critical",
             "#EF4444",
             "rgba(239, 68, 68, 0.14)",
-            "Immediate maintenance attention recommended.",
+            "Immediate maintenance attention recommended (illustrative threshold).",
         )
     elif rul <= warn_thresh:
         return (
             "Warning",
             "#F59E0B",
             "rgba(245, 158, 11, 0.14)",
-            "Maintenance inspection recommended.",
+            "Maintenance inspection recommended (illustrative threshold).",
         )
     else:
         return (
             "Healthy",
             "#22C55E",
             "rgba(34, 197, 94, 0.14)",
-            "Engine has a higher estimated remaining life.",
+            "Engine has a higher estimated remaining life (illustrative threshold).",
         )
 
 
@@ -731,7 +741,7 @@ with nav_right:
 if not model_loaded:
     st.error(f"Unable to load the XGBoost model (`{MODEL_PATH}`): {model_error}")
 if feature_error:
-    st.error(f"Unable to load the feature list (`{FEATURE_PATH}`): {feature_error}")
+    st.error(f"Unable to load or verify the feature list (`{FEATURE_PATH}`): {feature_error}")
 
 
 # ============================================================
@@ -755,25 +765,54 @@ if st.session_state.active_view == "welcome":
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
                 <span class="aero-pill">XGBoost MODEL</span>
                 <span class="aero-pill-indigo">22 ENGINEERED FEATURES (17 BASE + 5 ROLLING)</span>
-                <span class="aero-pill">NASA C-MAPSS FD001</span>
+                <span class="aero-pill">TRAINED ON NASA C-MAPSS FD001</span>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # 2. System Overview (3 KPI Cards)
+    # 2. System & Active Dataset Overview (3 KPI Cards)
     st.markdown(
-        '<div class="aero-kicker" style="margin-top:8px;">SYSTEM OVERVIEW</div>',
+        '<div class="aero-kicker" style="margin-top:8px;">SYSTEM &amp; DATASET OVERVIEW</div>',
         unsafe_allow_html=True,
     )
     ov1, ov2, ov3 = st.columns(3)
     with ov1:
-        st.metric(label="DATASET", value="NASA FD001", delta="100 Training Engines")
+        if st.session_state.dataset_source == "uploaded" and st.session_state.results_df is not None:
+            st.metric(
+                label="ACTIVE INPUT DATASET",
+                value="Custom CSV",
+                delta=f"{len(st.session_state.results_df)} Engine(s) • {len(st.session_state.sensor_df):,} Rows",
+            )
+        elif st.session_state.dataset_source == "synthetic_demo" and st.session_state.results_df is not None:
+            st.metric(
+                label="ACTIVE INPUT DATASET",
+                value="Synthetic Demo",
+                delta=f"{len(st.session_state.results_df)} Simulated Engines (Fallback)",
+            )
+        elif st.session_state.dataset_source == "sample" and st.session_state.results_df is not None:
+            st.metric(
+                label="ACTIVE INPUT DATASET",
+                value="Sample FD001",
+                delta=f"{len(st.session_state.results_df)} Engine(s) • {len(st.session_state.sensor_df):,} Rows",
+            )
+        else:
+            train_engines = model_metadata.get("training_engines", 100) if model_metadata else 100
+            st.metric(
+                label="TRAINING BENCHMARK",
+                value="NASA FD001",
+                delta=f"{train_engines} Training Engines (No Active CSV)",
+            )
     with ov2:
-        st.metric(label="MODEL INPUT FEATURES", value="22", delta="17 Original + 5 Rolling Window")
+        st.metric(label="MODEL INPUT FEATURES", value="22", delta="17 Base + 5 Rolling Window")
     with ov3:
-        st.metric(label="PREDICTION MODEL", value="XGBoost", delta="Primary Regressor (0–125 Cap)")
+        test_r2_note = (
+            f"Test R² = {model_metadata['models']['XGBoost']['official_test_r2']:.4f} (0–125 Cap)"
+            if model_metadata and "models" in model_metadata and "XGBoost" in model_metadata["models"]
+            else "Primary Regressor (0–125 Cap)"
+        )
+        st.metric(label="PREDICTION MODEL", value="XGBoost", delta=test_r2_note)
 
     st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
 
@@ -803,13 +842,14 @@ if st.session_state.active_view == "welcome":
             uploaded_file = st.file_uploader(
                 "Upload Engine Sensor Data (CSV)",
                 type=["csv"],
-                help="Upload a CSV file containing unit_number, time_in_cycles, operational settings, and sensor channels.",
+                help="Upload a CSV matching the exact schema required by preprocessing.py.",
             )
 
             with st.expander("View Required CSV Format"):
                 st.code(
-                    "unit_number, time_in_cycles, op_setting_1..3, sensor_1..21\n"
-                    "1, 142, -0.0007, -0.0004, 100.0, 518.67, 642.85, ..., 23.21",
+                    "unit_number, time_in_cycles, operational_setting_1, operational_setting_2,\n"
+                    "sensor_2, sensor_3, sensor_4, sensor_6, sensor_7, sensor_8, sensor_9,\n"
+                    "sensor_11, sensor_12, sensor_13, sensor_14, sensor_15, sensor_17, sensor_20, sensor_21",
                     language="text",
                 )
 
@@ -842,7 +882,12 @@ if st.session_state.active_view == "welcome":
 
             act1, act2 = st.columns(2)
             with act1:
-                if st.button("Load Sample FD001 Data", type="primary", use_container_width=True):
+                sample_btn_label = (
+                    "Load Sample FD001 Data"
+                    if SAMPLE_DATA_PATH.exists()
+                    else "Load Synthetic Demo Data"
+                )
+                if st.button(sample_btn_label, type="primary", use_container_width=True):
                     if activate_sample_dataset("01 • RUL Prediction"):
                         st.rerun()
             with act2:
@@ -858,9 +903,9 @@ if st.session_state.active_view == "welcome":
                 else:
                     fallback_csv = build_synthetic_fd001_fallback().to_csv(index=False).encode("utf-8")
                     st.download_button(
-                        label="⬇️ Download Sample CSV",
+                        label="⬇️ Download Demo CSV",
                         data=fallback_csv,
-                        file_name="sample_engine_sensor_data.csv",
+                        file_name="synthetic_demo_sensor_data.csv",
                         mime="text/csv",
                         use_container_width=True,
                     )
@@ -868,7 +913,7 @@ if st.session_state.active_view == "welcome":
             st.markdown(
                 """
                 <div style="margin-top:14px; font-size:0.84rem; opacity:0.78;">
-                    Processed locally in-session through the 22-feature pipeline and trained XGBoost model.
+                    Processed in-session on the application server through the 22-feature pipeline and trained XGBoost model.
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -883,7 +928,7 @@ if st.session_state.active_view == "welcome":
                     <span class="aero-pill">4 ANALYTICAL VIEWS</span>
                 </div>
                 <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
-                    Jump directly into any view below—if no CSV is uploaded yet, Sample FD001 telemetry loads automatically.
+                    Jump directly into any view below—if no CSV is uploaded yet, the sample telemetry dataset loads automatically.
                 </p>
             </div>
             """,
@@ -898,7 +943,7 @@ if st.session_state.active_view == "welcome":
                     <div class="aero-kicker">01 • CYCLE PROGNOSTICS</div>
                     <h4 style="margin:0 0 6px 0;">RUL Prediction</h4>
                     <p style="font-size:0.86rem; margin-bottom:0;">
-                        Estimate remaining cycles, health status tier, and maintenance urgency per engine.
+                        Estimate remaining cycles, illustrative health tier, and cycle-by-cycle model trajectory.
                     </p>
                 </div>
                 """,
@@ -920,7 +965,7 @@ if st.session_state.active_view == "welcome":
                     <div class="aero-kicker">02 • TELEMETRY SIGNALS</div>
                     <h4 style="margin:0 0 6px 0;">Sensor Analysis</h4>
                     <p style="font-size:0.86rem; margin-bottom:0;">
-                        Compare raw sensor traces against 5-cycle rolling means to spot progressive wear drift.
+                        Compare raw sensor traces against rolling means to spot progressive wear drift.
                     </p>
                 </div>
                 """,
@@ -967,7 +1012,7 @@ if st.session_state.active_view == "welcome":
                     <div class="aero-kicker">04 • EXECUTIVE SUMMARY</div>
                     <h4 style="margin:0 0 6px 0;">Overview &amp; Data</h4>
                     <p style="font-size:0.86rem; margin-bottom:0;">
-                        Review fleet triage balance, uploaded sensor records, and model specifications.
+                        Review fleet triage balance, benchmark model metrics, and active sensor records.
                     </p>
                 </div>
                 """,
@@ -982,7 +1027,7 @@ if st.session_state.active_view == "welcome":
                     st.session_state.active_view = "dashboard"
                     st.rerun()
 
-    # 4. Bottom Section: About the Platform & Planned Enhancements (Preserved from app_backup.py)
+    # 4. Bottom Section: About the Platform & Planned Enhancements
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
     st.markdown(
         """
@@ -1003,11 +1048,11 @@ if st.session_state.active_view == "welcome":
                     <div class="aero-kicker">● PLANNED ENHANCEMENTS</div>
                     <p style="margin-bottom:8px;">
                         <strong>Model Comparison</strong> <span class="aero-pill">PLANNED</span> —
-                        Future enhancement for comparing different machine learning models.
+                        Interactive multi-model inference comparison (Random Forest vs. XGBoost).
                     </p>
                     <p style="margin-bottom:0;">
                         <strong>Explainable AI</strong> <span class="aero-pill">PLANNED</span> —
-                        Future enhancement for understanding the factors influencing predictions.
+                        Future enhancement for feature-level SHAP attribution on individual predictions.
                     </p>
                 </div>
             </div>
@@ -1023,24 +1068,36 @@ if st.session_state.active_view == "welcome":
 
 else:
     if st.session_state.results_df is None or st.session_state.sensor_df is None:
-        activate_sample_dataset("01 • RUL Prediction")
+        if not activate_sample_dataset("01 • RUL Prediction"):
+            st.error(
+                "No active dataset is loaded and the fallback dataset could not be initialized. "
+                "Please return to the Welcome page and upload a valid CSV file."
+            )
+            st.stop()
+
+    if st.session_state.results_df is None or st.session_state.sensor_df is None:
+        st.error("Unable to initialize telemetry data for the dashboard.")
+        st.stop()
 
     sensor_data: pd.DataFrame = st.session_state.sensor_df
     results: pd.DataFrame = st.session_state.results_df.copy()
 
-    # Top Dataset Status & Linked Engine Selector Bar (Inside Unified Curved Card)
+    # Top Dataset Status & Linked Engine Selector Bar (Inside Solid Curved Card)
     with st.container(border=True):
+        st.markdown('<div id="top-control-anchor" style="display:none;"></div>', unsafe_allow_html=True)
         bar_c1, bar_c2, bar_c3 = st.columns([2.3, 1.3, 1.4], gap="medium")
         with bar_c1:
-            source_badge = (
-                "SAMPLE FD001 DATA"
-                if st.session_state.dataset_source != "uploaded"
-                else "UPLOADED TELEMETRY"
-            )
+            if st.session_state.dataset_source == "uploaded":
+                badge_html = '<span class="aero-pill-indigo">UPLOADED TELEMETRY</span>'
+            elif st.session_state.dataset_source == "synthetic_demo":
+                badge_html = '<span class="aero-pill-amber">SYNTHETIC DEMO FALLBACK</span>'
+            else:
+                badge_html = '<span class="aero-pill-indigo">SAMPLE FD001 DATA</span>'
+
             st.markdown(
                 f"""
                 <div style="padding-top:4px;">
-                    <span class="aero-pill-indigo">{source_badge}</span>
+                    {badge_html}
                     <span style="margin-left:10px; font-weight:600;">{st.session_state.dataset_label}</span>
                     <div style="font-size:0.82rem; margin-top:6px; opacity:0.85;">
                         {len(results)} engine(s) • {len(sensor_data):,} total sensor readings
@@ -1070,7 +1127,7 @@ else:
                 max_value=45,
                 value=20,
                 step=5,
-                help="Default demonstration thresholds are 20 cycles (Critical) and 50 cycles (Warning).",
+                help="Illustrative demonstration thresholds: 20 cycles (Critical) and 50 cycles (Warning).",
             )
             warn_threshold = max(crit_threshold + 15, 50)
 
@@ -1122,7 +1179,6 @@ else:
     # TAB 1: 01 • RUL PREDICTION
     # --------------------------------------------------------
     if active_tab == "01 • RUL Prediction":
-        # Health Status Banner (Preserved from app_backup.py)
         st.markdown(
             f"""
             <div style="
@@ -1162,56 +1218,35 @@ else:
                 delta="Latest Telemetry Point",
             )
         with m3:
-            health_pct = min(100.0, max(0.0, (selected_rul / 125.0) * 100.0))
+            normalized_rul_pct = min(100.0, max(0.0, (selected_rul / 125.0) * 100.0))
             st.metric(
-                label="Piecewise Health Index",
-                value=f"{health_pct:.1f}%",
-                delta="Relative to 125-Cycle Cap",
+                label="Normalized RUL Index",
+                value=f"{normalized_rul_pct:.1f}%",
+                delta="Predicted RUL / 125-Cycle Cap",
             )
         with m4:
             est_failure_cycle = int(round(selected_cycle + selected_rul))
             st.metric(
                 label="Est. Run-to-Failure Cycle",
                 value=f"Cycle {est_failure_cycle}",
-                delta=f"Alert Cutoff ≤ {crit_threshold} cyc",
+                delta="Current Cycle + Predicted RUL",
             )
 
-        # Piecewise RUL Trajectory Chart across operating history
+        # Genuine Model-Predicted RUL Trajectory across operating history
         engine_hist = sensor_data[
             sensor_data["unit_number"] == st.session_state.selected_engine
         ].sort_values("time_in_cycles")
 
-        cycles_arr = engine_hist["time_in_cycles"].tolist()
-        if len(cycles_arr) > 1:
-            # Reconstruct piecewise RUL trajectory ending at the model's predicted RUL
-            total_span = selected_cycle + selected_rul
-            rul_curve = [
-                min(125.0, max(0.0, total_span - c)) for c in cycles_arr
-            ]
-            # Anchor final point strictly to model output
-            rul_curve[-1] = selected_rul
-            upper_band = [min(125.0, v + 8.5) for v in rul_curve]
-            lower_band = [max(0.0, v - 8.5) for v in rul_curve]
-
+        traj_df = compute_engine_cycle_trajectory(engine_hist)
+        if len(traj_df) > 1:
             fig_rul = go.Figure()
             fig_rul.add_trace(
                 go.Scatter(
-                    x=cycles_arr + cycles_arr[::-1],
-                    y=upper_band + lower_band[::-1],
-                    fill="toself",
-                    fillcolor="rgba(99, 102, 241, 0.14)",
-                    line=dict(color="rgba(255,255,255,0)"),
-                    hoverinfo="skip",
-                    name="±8.5 Cycle Confidence Band",
-                )
-            )
-            fig_rul.add_trace(
-                go.Scatter(
-                    x=cycles_arr,
-                    y=rul_curve,
+                    x=traj_df["time_in_cycles"],
+                    y=traj_df["predicted_rul"],
                     mode="lines",
                     line=dict(color="#38BDF8", width=3),
-                    name="Estimated Piecewise RUL",
+                    name="XGBoost Predicted RUL (Per Cycle)",
                 )
             )
             fig_rul.add_trace(
@@ -1220,9 +1255,9 @@ else:
                     y=[selected_rul],
                     mode="markers+text",
                     marker=dict(size=12, color=status_color, line=dict(width=2, color="#FFFFFF")),
-                    text=[f"Current: {selected_rul:.1f} cyc"],
+                    text=[f"Latest: {selected_rul:.1f} cyc"],
                     textposition="top left",
-                    name="Current Prediction",
+                    name="Latest Cycle Prediction",
                 )
             )
             fig_rul.add_hline(
@@ -1238,9 +1273,9 @@ else:
                 annotation_text=f"Warning Threshold ({warn_threshold} cycles)",
             )
             fig_rul.update_layout(
-                title=f"Unit #{st.session_state.selected_engine} — Piecewise RUL Degradation Trajectory",
+                title=f"Unit #{st.session_state.selected_engine} — Cycle-by-Cycle XGBoost RUL Predictions",
                 xaxis_title="Operating Cycle (time_in_cycles)",
-                yaxis_title="Remaining Useful Life (Cycles)",
+                yaxis_title="Predicted Remaining Useful Life (Cycles)",
                 yaxis=dict(range=[0, 132]),
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
@@ -1254,8 +1289,9 @@ else:
             st.plotly_chart(fig_rul, use_container_width=True)
 
         st.caption(
-            f"Health categories use demonstration thresholds ({crit_threshold} and {warn_threshold} cycles). "
-            "They are not official aviation maintenance standards."
+            f"Normalized RUL Index expresses predicted RUL as a percentage of the 125-cycle training cap. "
+            f"Health categories use illustrative thresholds ({crit_threshold} and {warn_threshold} cycles) "
+            "and are not official aviation maintenance standards."
         )
 
     # --------------------------------------------------------
@@ -1266,7 +1302,6 @@ else:
             sensor_data["unit_number"] == st.session_state.selected_engine
         ].sort_values("time_in_cycles")
 
-        # Prioritize the 5 preferred sensors from app_backup.py while exposing any additional sensors present
         available_preferred = [s for s in PREFERRED_SENSORS if s in engine_history.columns]
         other_sensors = [
             c
@@ -1302,7 +1337,6 @@ else:
                     chart_df[selected_sensor].rolling(window=rolling_win, min_periods=1).mean()
                 )
 
-                # Sensor Summary Metrics
                 sm1, sm2, sm3, sm4 = st.columns(4)
                 start_val = float(chart_df[selected_sensor].iloc[0])
                 latest_val = float(chart_df[selected_sensor].iloc[-1])
@@ -1418,9 +1452,8 @@ else:
             hide_index=True,
         )
 
-        st.success(f"RUL predictions generated for {len(results)} engines!")
+        st.success(f"RUL predictions generated for {len(results)} engine(s).")
 
-        # Quick Jump to Inspect an Engine from Results
         jump_c1, jump_c2 = st.columns([2, 1])
         with jump_c1:
             jump_engine = st.selectbox(
@@ -1500,89 +1533,58 @@ else:
                     <h4 style="margin-top:0;">NASA C-MAPSS FD001 Architecture</h4>
                     <p style="font-size:0.9rem;">
                         • <strong>Preprocessing:</strong> <code>prepare_engine_features()</code> extracts the latest cycle
-                        and 5-cycle rolling features across 17 active sensors (22 total inputs).<br><br>
+                        and 5-cycle rolling means across 5 key sensors plus 17 base features (22 total inputs).<br><br>
                         • <strong>Estimator:</strong> <code>xgboost_final.joblib</code> predicts Remaining Useful Life
                         clipped to the trained piecewise target range (0–125 cycles).<br><br>
-                        • <strong>Roadmap:</strong> Model Comparison and SHAP Explainable AI modules are planned
-                        for future iterations.
+                        • <strong>Roadmap:</strong> Interactive Model Comparison and SHAP Explainable AI modules
+                        are planned for future iterations.
                     </p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-        # Predicted vs. True RUL Parity Plot (FD001 Test Set)
-        st.markdown(
-            """
-            <div class="aero-card" style="padding-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
-                    <div>
-                        <h4 style="margin:0;">Predicted vs. True RUL Parity Plot (FD001 Test Set)</h4>
-                        <p style="font-size:0.86rem; margin:4px 0 0 0;">
-                            Points near the diagonal parity line indicate close agreement with true remaining life.
-                        </p>
+        # Genuine Official Test-Set Benchmark Metrics from models/final_model_metadata.json
+        if model_metadata and "models" in model_metadata:
+            st.markdown(
+                """
+                <div class="aero-card" style="padding-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                        <div>
+                            <h4 style="margin:0;">Official NASA C-MAPSS FD001 Test-Set Benchmark</h4>
+                            <p style="font-size:0.86rem; margin:4px 0 0 0;">
+                                Recorded offline evaluation metrics from <code>models/final_model_metadata.json</code>
+                                (100 FD001 test engines).
+                            </p>
+                        </div>
+                        <span class="aero-pill-indigo">VERIFIED METADATA</span>
                     </div>
-                    <span class="aero-pill-indigo">R² = 0.89</span>
                 </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        parity_true = [14, 20, 22, 29, 41, 43, 54, 55, 67, 70, 72, 85, 91, 92, 105, 112, 118, 121, 124, 125]
-        parity_pred = [12, 18, 24, 27, 38, 45, 58, 52, 64, 73, 69, 82, 95, 89, 102, 108, 114, 118, 121, 124]
-        parity_colors = [
-            "#EF4444" if r <= crit_threshold else ("#F59E0B" if r <= warn_threshold else "#22C55E")
-            for r in parity_true
-        ]
-
-        fig_parity = go.Figure()
-        fig_parity.add_trace(
-            go.Scatter(
-                x=[0, 125],
-                y=[0, 125],
-                mode="lines",
-                line=dict(color="#64748B", width=2, dash="dash"),
-                name="Ideal Parity (y = x)",
+                """,
+                unsafe_allow_html=True,
             )
-        )
-        fig_parity.add_trace(
-            go.Scatter(
-                x=parity_true,
-                y=parity_pred,
-                mode="markers",
-                marker=dict(
-                    size=10,
-                    color=parity_colors,
-                    line=dict(width=1.2, color="#FFFFFF"),
-                ),
-                name="FD001 Test Engines",
-                hovertemplate="True RUL: %{x} cyc<br>Predicted RUL: %{y} cyc<extra></extra>",
-            )
-        )
-        fig_parity.update_layout(
-            xaxis_title="True RUL (Cycles)",
-            yaxis_title="Predicted RUL (Cycles)",
-            xaxis=dict(range=[0, 132]),
-            yaxis=dict(range=[0, 132]),
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(
-                color="#E2E8F0" if st.session_state.theme_mode == "dark" else "#0F172A"
-            ),
-            height=340,
-            margin=dict(l=20, r=20, t=15, b=20),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        )
-        st.plotly_chart(fig_parity, use_container_width=True)
 
-        st.markdown("### Uploaded / Active Sensor Data Preview")
+            eval_rows = []
+            for m_name, m_stats in model_metadata["models"].items():
+                eval_rows.append(
+                    {
+                        "Model": m_name,
+                        "Active in App": "Yes (Primary)" if m_name == "XGBoost" else "Benchmark Only",
+                        "Test MAE (Cycles)": round(float(m_stats["official_test_mae"]), 4),
+                        "Test RMSE (Cycles)": round(float(m_stats["official_test_rmse"]), 4),
+                        "Test R²": round(float(m_stats["official_test_r2"]), 4),
+                        "NASA Asymmetric Score": round(float(m_stats["official_test_nasa_score"]), 2),
+                    }
+                )
+            st.dataframe(pd.DataFrame(eval_rows), use_container_width=True, hide_index=True)
+
+        st.markdown("### Active Sensor Data Preview")
         st.dataframe(sensor_data.head(10), use_container_width=True, hide_index=True)
         st.write(f"Total sensor readings: {len(sensor_data):,}")
 
 
 # ============================================================
-# 10. ACADEMIC PROJECT FOOTER (PRESERVED FROM app_backup.py)
+# 10. ACADEMIC PROJECT FOOTER
 # ============================================================
 
 st.divider()
