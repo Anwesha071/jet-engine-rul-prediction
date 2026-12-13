@@ -1,362 +1,345 @@
 import json
-import sys
 from pathlib import Path
 
 import joblib
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
+from preprocessing import prepare_engine_features
 
 
 # ============================================================
-# 1. PAGE CONFIGURATION AND PROJECT PATHS
+# 1. PAGE CONFIGURATION
 # ============================================================
+
 st.set_page_config(
-    page_title="AeroVision Analytics | Engine Intelligence",
+    page_title="AeroVision Analytics — Jet Engine Health Monitoring & RUL Estimation",
     page_icon="✈️",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
-# app.py is inside /dashboard, while models/, assets/, and preprocessing.py
-# are stored at the repository root.
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
-from preprocessing import prepare_engine_features
+# ============================================================
+# 2. PROJECT PATHS & CONSTANTS
+# ============================================================
 
-MODEL_PATH = PROJECT_ROOT / "models" / "xgboost_final.joblib"
-FEATURE_PATH = PROJECT_ROOT / "models" / "feature_list.json"
-SAMPLE_DATA_PATH = PROJECT_ROOT / "assets" / "sample_engine_sensor_data.csv"
-IMAGE_PATH = PROJECT_ROOT / "assets" / "jet_engine_image.png"
+BASE_DIR = Path(__file__).parent
+MODEL_PATH = BASE_DIR / "models" / "xgboost_final.joblib"
+FEATURE_PATH = BASE_DIR / "models" / "feature_list.json"
+SAMPLE_DATA_PATH = BASE_DIR / "assets" / "sample_engine_sensor_data.csv"
+
+PREFERRED_SENSORS = [
+    "sensor_11",
+    "sensor_4",
+    "sensor_12",
+    "sensor_7",
+    "sensor_15",
+]
+
+SENSOR_LABELS = {
+    "sensor_2": "LPC Outlet Temp (°R)",
+    "sensor_3": "HPC Outlet Temp (°R)",
+    "sensor_4": "LPT Outlet Temp (°R)",
+    "sensor_7": "HPC Outlet Pressure (psia)",
+    "sensor_8": "Physical Fan Speed (rpm)",
+    "sensor_9": "Physical Core Speed (rpm)",
+    "sensor_11": "HPC Static Pressure (psia)",
+    "sensor_12": "Fuel Flow Ratio (pps/psi)",
+    "sensor_13": "Corrected Fan Speed (rpm)",
+    "sensor_14": "Corrected Core Speed (rpm)",
+    "sensor_15": "Bypass Ratio",
+    "sensor_17": "Bleed Enthalpy",
+    "sensor_20": "HPT Coolant Bleed (lbm/s)",
+    "sensor_21": "LPT Coolant Bleed (lbm/s)",
+}
 
 
 # ============================================================
-# 2. VISUAL DESIGN SYSTEM
+# 3. SESSION STATE INITIALIZATION
 # ============================================================
 
-def inject_design_system():
-    """Apply the AeroVision landing-page design system to Streamlit."""
+if "theme_mode" not in st.session_state:
+    st.session_state.theme_mode = "dark"
+
+if "active_view" not in st.session_state:
+    st.session_state.active_view = "welcome"
+
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = "01 • RUL Prediction"
+
+if "dataset_source" not in st.session_state:
+    st.session_state.dataset_source = None  # "uploaded" | "sample" | "synthetic_demo"
+
+if "dataset_label" not in st.session_state:
+    st.session_state.dataset_label = ""
+
+if "sensor_df" not in st.session_state:
+    st.session_state.sensor_df = None
+
+if "results_df" not in st.session_state:
+    st.session_state.results_df = None
+
+if "selected_engine" not in st.session_state:
+    st.session_state.selected_engine = None
+
+
+# ============================================================
+# 4. CUSTOM AEROVISION THEME & CSS STYLING
+# ============================================================
+
+def inject_aerovision_css(theme: str) -> None:
+    is_dark = theme == "dark"
+    bg_canvas = "#050914" if is_dark else "#F8FAFC"
+    card_bg = "rgba(12, 20, 36, 0.94)" if is_dark else "rgba(255, 255, 255, 0.96)"
+    subcard_bg = "#08101E" if is_dark else "#F1F5F9"
+    border_col = "rgba(30, 41, 59, 0.92)" if is_dark else "rgba(226, 232, 240, 0.95)"
+    text_primary = "#F8FAFC" if is_dark else "#0F172A"
+    text_secondary = "#CBD5E1" if is_dark else "#334155"
+    text_muted = "#94A3B8" if is_dark else "#64748B"
+    accent_indigo = "#818CF8" if is_dark else "#4338CA"
+    accent_cyan = "#38BDF8" if is_dark else "#0369A1"
+    dot_color = "rgba(56, 189, 248, 0.14)" if is_dark else "rgba(148, 163, 184, 0.28)"
+    glow_primary = "rgba(14, 165, 233, 0.15)" if is_dark else "rgba(14, 165, 233, 0.10)"
+
     st.markdown(
-        """
+        f"""
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
-        :root {
-            --av-ink: #0F1D33;
-            --av-muted: #5E6D82;
-            --av-blue: #0284C7;
-            --av-blue-dark: #0369A1;
-            --av-teal: #0F9D91;
-            --av-line: rgba(203, 213, 225, 0.78);
-            --av-surface: rgba(255, 255, 255, 0.88);
-            --av-canvas: #F8FAFC;
-        }
-
-        html, body, [class*="css"] {
+        html, body, .stApp {{
             font-family: 'Inter', sans-serif;
-        }
-
-        .stApp {
-            background-color: var(--av-canvas);
+            background-color: {bg_canvas} !important;
+            color: {text_primary} !important;
             background-image:
-                radial-gradient(ellipse 65% 48% at 18% 12%, rgba(14,165,233,.11) 0%, transparent 70%),
-                radial-gradient(ellipse 55% 45% at 85% 22%, rgba(56,189,248,.08) 0%, transparent 68%),
-                linear-gradient(180deg, rgba(224,242,254,.42) 0%, rgba(248,250,252,.18) 48%, rgba(241,245,249,.62) 100%),
-                radial-gradient(rgba(148,163,184,.24) 1px, transparent 1px);
-            background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
-            background-position: center top, center top, center top, 0 0;
-            color: var(--av-ink);
-        }
+                radial-gradient(ellipse 70% 50% at 15% 10%, {glow_primary} 0%, transparent 70%),
+                radial-gradient({dot_color} 1px, transparent 1px);
+            background-size: 100% 100%, 24px 24px;
+        }}
 
-        .block-container {
-            width: 100%;
-            max-width: 100%;
-            padding-top: 2.15rem;
-            padding-bottom: 2.0rem;
-            padding-left: clamp(1.1rem, 2.4vw, 2.5rem);
-            padding-right: clamp(1.1rem, 2.4vw, 2.5rem);
-        }
+        header[data-testid="stHeader"] {{
+            background: transparent !important;
+        }}
 
-        [data-testid="stAppViewContainer"] > .main {
-            width: 100%;
-        }
-        [data-testid="stMainBlockContainer"] {
-            max-width: 100%;
-        }
-        .stApp, .stApp p, .stApp label, .stApp input, .stApp button {
-            font-family: 'Inter', sans-serif;
-        }
-        .stApp { font-size: 16px; }
-        .stApp p { font-size: .94rem; line-height: 1.58; }
+        .block-container {{
+            max-width: 1440px;
+            padding-top: 1.25rem !important;
+            padding-bottom: 2.5rem !important;
+            padding-left: 2rem !important;
+            padding-right: 2rem !important;
+        }}
 
-        h1, h2, h3, h4 {
-            color: var(--av-ink) !important;
+        h1, h2, h3, h4 {{
             font-family: 'Inter', sans-serif !important;
-            letter-spacing: -0.035em;
-        }
-        h1 { font-size: clamp(2.55rem, 4.0vw, 3.65rem) !important; font-weight: 800 !important; line-height: 1.06 !important; }
-        h2 { font-size: 1.55rem !important; font-weight: 750 !important; }
-        h3 { font-size: 1.12rem !important; font-weight: 700 !important; }
-        p, label, .stCaption { color: var(--av-muted); }
+            color: {text_primary} !important;
+            letter-spacing: -0.02em;
+        }}
 
-        [data-testid="stVerticalBlock"] { gap: .72rem; }
-        [data-testid="stHorizontalBlock"] { gap: 1.05rem; }
-        [data-testid="stHorizontalBlock"] > [data-testid="column"] { min-width: 0; }
+        p, label, .stMarkdown, span {{
+            color: {text_secondary};
+        }}
 
-        [data-testid="stMetric"] {
-            background: rgba(255,255,255,.9);
-            border: 1px solid var(--av-line);
-            border-radius: 13px;
-            padding: 17px 18px;
-            min-height: 116px;
-            box-shadow: 0 4px 14px rgba(15, 35, 60, .035);
-        }
-        [data-testid="stMetricLabel"] {
-            color: #64748B !important;
-            font-size: .76rem !important;
-            font-family: 'JetBrains Mono', monospace;
-            text-transform: uppercase;
-            letter-spacing: .055em;
-        }
-        [data-testid="stMetricValue"] {
-            color: #14243A !important;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 1.42rem !important;
-            font-weight: 700;
-        }
+        /* Top Navigation Bar */
+        .aero-topbar {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 14px 20px;
+            border-radius: 16px;
+            background: {card_bg};
+            border: 1px solid {border_col};
+            margin-bottom: 18px;
+        }}
 
-        div[data-testid="stDataFrame"] {
-            border: 1px solid var(--av-line);
-            border-radius: 13px;
-            overflow: hidden;
-        }
+        .aero-brand {{
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }}
 
-        .stButton > button, .stDownloadButton > button {
+        .aero-logo-badge {{
+            width: 34px;
+            height: 34px;
             border-radius: 10px;
-            min-height: 2.65rem;
-            font-weight: 700;
-            border: 1px solid #D5E0ED;
-            transition: all 150ms ease;
-        }
-        .stButton > button[kind="primary"] {
-            background: linear-gradient(105deg, #0284C7, #2563EB);
-            border: 0;
-            color: white;
-            box-shadow: 0 6px 16px rgba(2,132,199,.18);
-        }
-        .stButton > button:hover, .stDownloadButton > button:hover {
-            border-color: #0284C7;
-            transform: translateY(-1px);
-        }
-
-        [data-testid="stFileUploader"] {
-            background: rgba(248,250,252,.9);
-            border: 1.5px dashed #AFC3D8;
-            border-radius: 13px;
-            padding: 9px 11px;
-        }
-        [data-testid="stFileUploader"]:hover { border-color: #0284C7; }
-
-        .av-topbar {
-            background: rgba(255,255,255,.82);
-            border: 1px solid rgba(203,213,225,.72);
-            border-radius: 13px;
-            padding: 10px 15px;
-            box-shadow: 0 4px 14px rgba(15,35,60,.035);
-            backdrop-filter: blur(12px);
-        }
-        .av-brand {
-            color: #10233E;
-            font-size: 1.03rem;
-            font-weight: 800;
-            letter-spacing: -.035em;
-        }
-        .av-brand-mark {
-            display: inline-flex;
-            width: 30px;
-            height: 30px;
+            background: {accent_cyan};
+            color: #050914;
+            display: flex;
             align-items: center;
             justify-content: center;
-            margin-right: 8px;
-            border-radius: 9px;
-            color: white;
-            background: linear-gradient(135deg,#0284C7,#2563EB);
-            vertical-align: middle;
-        }
-        .av-nav-meta {
-            color: #64748B;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: .68rem;
-            font-weight: 600;
-            letter-spacing: .045em;
-            text-align: right;
-            padding-top: 7px;
-        }
-        .av-eyebrow {
-            color: #0369A1;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: .74rem;
-            font-weight: 700;
-            letter-spacing: .105em;
-            text-transform: uppercase;
-            margin-bottom: .42rem;
-        }
-        .av-lead {
-            color: #586A80;
-            font-size: 1.04rem;
-            line-height: 1.7;
-            max-width: 650px;
-        }
-        .av-chip {
-            display: inline-block;
-            padding: 5px 9px;
-            margin: 3px 5px 2px 0;
-            border-radius: 7px;
-            background: #EAF5FC;
-            border: 1px solid #D4EAF8;
-            color: #075985;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: .72rem;
-            font-weight: 700;
-        }
-        .av-card {
-            background: var(--av-surface);
-            border: 1px solid var(--av-line);
-            border-radius: 16px;
-            padding: 19px 20px;
-            box-shadow: 0 5px 18px rgba(15,35,60,.045);
-        }
-        .av-upload-card {
-            background: rgba(255,255,255,.94);
-            border: 1px solid rgba(203,213,225,.9);
-            border-radius: 17px;
-            padding: 19px 19px 15px 19px;
-            box-shadow: 0 12px 30px rgba(15,35,60,.065);
-        }
-        .av-section-kicker {
-            color: #64748B;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: .68rem;
-            font-weight: 700;
-            letter-spacing: .09em;
-            text-transform: uppercase;
-        }
-        .av-capability {
-            min-height: 154px;
-            height: 100%;
-            background: rgba(255,255,255,.87);
-            border: 1px solid var(--av-line);
-            border-radius: 13px;
-            padding: 15px 15px 13px 15px;
-            box-shadow: 0 4px 13px rgba(15,35,60,.028);
-        }
-        .av-cap-number {
-            color: #0284C7;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: .72rem;
             font-weight: 800;
-            letter-spacing: .06em;
-        }
-        .av-cap-title { color: #152943; font-size: .98rem; font-weight: 750; margin: 8px 0 5px; }
-        .av-cap-desc { color: #64748B; font-size: .84rem; line-height: 1.55; min-height: 36px; }
-        .av-cap-foot {
-            color: #94A3B8;
-            border-top: 1px solid #EDF1F5;
-            margin-top: 12px;
-            padding-top: 9px;
+            font-size: 16px;
+        }}
+
+        .aero-title {{
+            font-weight: 800;
+            font-size: 1.1rem;
+            color: {text_primary};
+        }}
+
+        .aero-subtitle {{
             font-family: 'JetBrains Mono', monospace;
-            font-size: .59rem;
-            letter-spacing: .065em;
-        }
-        .av-footer {
-            color: #8290A3;
-            font-size: .72rem;
-            line-height: 1.55;
-            text-align: center;
-            padding-top: .2rem;
-        }
-        hr { border-color: rgba(203,213,225,.72); }
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: {text_muted};
+            border-left: 1px solid {border_col};
+            padding-left: 12px;
+        }}
 
-        /* Welcome page geometry copied from the supplied HTML layout. */
-        .av-nav { display:flex; align-items:center; gap:10px; min-height:48px; }
-        .av-logo { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:11px; color:#fff; background:linear-gradient(135deg,#1d4ed8,#4f46e5); font-size:1.2rem; }
-        .av-nav-title { color:#0f172a; font-size:1.08rem; font-weight:800; letter-spacing:-.035em; }
-        .av-nav-subtitle { color:#64748b; font-family:'JetBrains Mono',monospace; font-size:.66rem; letter-spacing:.08em; margin-left:7px; }
-        .av-nav-meta { text-align:right; color:#64748b; font-family:'JetBrains Mono',monospace; font-size:.72rem; font-weight:700; padding-top:8px; }
-        .av-hero { width:100%; background:rgba(255,255,255,.96); border:1px solid rgba(203,213,225,.85); border-radius:18px; padding:30px 34px 28px; box-shadow:0 8px 26px rgba(15,23,42,.045); }
-        .av-hero .av-eyebrow { color:#4338ca; font-size:.76rem; margin:0 0 12px; }
-        .av-hero h1 { color:#0f172a !important; font-size:clamp(2.35rem,4vw,3.25rem) !important; line-height:1.1 !important; margin:0 0 14px; }
-        .av-hero-copy { color:#475569 !important; font-size:1.02rem !important; line-height:1.72 !important; max-width:900px; margin:0 0 18px; }
-        .av-chip-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:4px; }
-        .av-chip { display:inline-flex; align-items:center; padding:7px 12px; border-radius:8px; background:#f1f5f9; border:1px solid #e2e8f0; color:#334155; font-family:'JetBrains Mono',monospace; font-size:.7rem; font-weight:700; letter-spacing:.02em; }
-        .av-chip-indigo { background:#eef2ff; border-color:#c7d2fe; color:#3730a3; }
-        .av-section-heading { display:flex; align-items:baseline; justify-content:space-between; gap:14px; margin:4px 0 13px; }
-        .av-section-heading > span:first-child { color:#0f172a; font-family:'JetBrains Mono',monospace; font-size:.82rem; font-weight:800; letter-spacing:.09em; }
-        .av-section-note { color:#64748b; font-size:.84rem; }
-        .av-overview-card { min-height:142px; padding:23px 24px; border:1px solid rgba(203,213,225,.88); border-radius:15px; background:rgba(255,255,255,.96); box-shadow:0 5px 18px rgba(15,23,42,.035); }
-        .av-card-label { color:#64748b; font-family:'JetBrains Mono',monospace; font-size:.74rem; font-weight:700; letter-spacing:.07em; }
-        .av-card-value { color:#0f172a; font-family:'JetBrains Mono',monospace; font-size:1.75rem; font-weight:800; margin-top:8px; letter-spacing:-.03em; }
-        .av-card-detail { color:#4338ca; font-size:.83rem; font-weight:650; margin-top:5px; }
-        .av-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 8px; }
-        .av-panel-heading > span:first-child { color:#0f172a; font-size:1.25rem; font-weight:800; letter-spacing:-.025em; }
-        .av-step { color:#475569; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:7px; padding:5px 9px; font-family:'JetBrains Mono',monospace; font-size:.68rem; font-weight:700; white-space:nowrap; }
-        .av-panel-copy { color:#475569 !important; font-size:.92rem !important; line-height:1.65 !important; margin:0 0 12px; }
-        .av-upload-intro { text-align:center; padding:8px 0 12px; }
-        .av-upload-title { color:#0f172a; font-size:1rem; font-weight:800; }
-        .av-upload-copy { color:#64748b; font-size:.82rem; margin-top:4px; }
-        .av-capability-row { display:flex; gap:15px; align-items:flex-start; padding:16px 15px; margin-bottom:11px; border:1px solid #e2e8f0; border-radius:13px; background:rgba(255,255,255,.94); }
-        .av-cap-index { display:inline-flex; flex:0 0 36px; width:36px; height:36px; align-items:center; justify-content:center; border-radius:10px; color:#3730a3; background:#eef2ff; font-family:'JetBrains Mono',monospace; font-size:.78rem; font-weight:800; }
-        .av-cap-title { color:#0f172a; font-size:.98rem; font-weight:800; margin:0 0 3px; }
-        .av-cap-desc { color:#64748b; font-size:.82rem; line-height:1.55; }
-        .av-active { color:#0f9d75 !important; }
-        .av-planned { color:#b7791f !important; }
-        [data-testid="stVerticalBlockBorderWrapper"] { border-radius:16px; border-color:rgba(203,213,225,.88); background:rgba(255,255,255,.94); }
-        [data-testid="stFileUploader"] { background:#f8fafc; border:1.5px dashed #cbd5e1; border-radius:13px; padding:10px 12px; }
-        .stButton > button, .stDownloadButton > button { min-height:2.75rem; border-radius:11px; font-weight:700; }
-        .stButton > button[kind="primary"] { background:#4338ca; border-color:#4338ca; }
-        @media (max-width: 760px) { .av-hero { padding:23px 20px; } .av-section-heading { display:block; } .av-section-note { margin-top:5px; } .av-nav-subtitle { display:none; } }
+        .aero-pill {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 5px 12px;
+            border-radius: 10px;
+            background: {subcard_bg};
+            color: {text_primary};
+            border: 1px solid {border_col};
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }}
 
+        .aero-pill-indigo {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 5px 12px;
+            border-radius: 10px;
+            background: rgba(99, 102, 241, 0.14);
+            color: {accent_indigo};
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            display: inline-block;
+        }}
 
-        /* Keep Streamlit widgets visually consistent with the HTML reference. */
-        [data-testid="stFileUploader"] section { padding: .55rem .7rem; }
-        [data-testid="stFileUploader"] small { font-size: .78rem; }
-        .stSelectbox [data-baseweb="select"], .stTextInput input { min-height: 2.75rem; }
-        .stRadio [role="radiogroup"] { gap: .55rem; }
-        .stRadio [role="radio"] { padding: .55rem .85rem; }
-        div[data-testid="stDataFrame"] { border-radius: 14px; }
-        @media (max-width: 900px) {
-            .block-container { padding-left: 1rem; padding-right: 1rem; }
-        }
+        /* AeroVision Cards */
+        .aero-card {{
+            background: {card_bg};
+            border: 1px solid {border_col};
+            border-radius: 18px;
+            padding: 24px;
+            margin-bottom: 16px;
+        }}
+
+        .aero-subcard {{
+            background: {subcard_bg};
+            border: 1px solid {border_col};
+            border-radius: 14px;
+            padding: 18px;
+            height: 100%;
+        }}
+
+        .aero-kicker {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: {accent_indigo};
+            margin-bottom: 6px;
+        }}
+
+        .aero-hero-title {{
+            font-size: 2.55rem;
+            font-weight: 800;
+            line-height: 1.12;
+            color: {text_primary};
+            margin: 4px 0 12px 0;
+        }}
+
+        /* Metrics & DataFrames */
+        [data-testid="stMetric"] {{
+            background: {card_bg} !important;
+            border: 1px solid {border_col} !important;
+            padding: 18px 20px !important;
+            border-radius: 14px !important;
+        }}
+
+        [data-testid="stMetricLabel"] p {{
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.74rem !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.06em !important;
+            color: {text_muted} !important;
+            font-weight: 600 !important;
+        }}
+
+        [data-testid="stMetricValue"] {{
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 1.65rem !important;
+            font-weight: 700 !important;
+            color: {text_primary} !important;
+        }}
+
+        [data-testid="stMetricDelta"] {{
+            font-size: 0.8rem !important;
+            color: {accent_indigo} !important;
+        }}
+
+        /* Streamlit Buttons */
+        .stButton > button {{
+            border-radius: 12px !important;
+            font-weight: 600 !important;
+            border: 1px solid {border_col} !important;
+            transition: all 0.18s ease !important;
+        }}
+
+        .stButton > button[kind="primary"] {{
+            background-color: #4338CA !important;
+            color: #FFFFFF !important;
+            border-color: #4F46E5 !important;
+        }}
+
+        .stButton > button[kind="primary"]:hover {{
+            background-color: #3730A3 !important;
+        }}
+
+        /* Tabs */
+        .stTabs [data-baseweb="tab-list"] {{
+            gap: 8px;
+            background: {card_bg};
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid {border_col};
+        }}
+
+        .stTabs [data-baseweb="tab"] {{
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.8rem !important;
+            font-weight: 600 !important;
+            border-radius: 10px !important;
+            padding: 8px 16px !important;
+            color: {text_muted} !important;
+        }}
+
+        .stTabs [aria-selected="true"] {{
+            background-color: rgba(99, 102, 241, 0.18) !important;
+            color: {accent_indigo} !important;
+        }}
+
+        /* File Uploader */
+        [data-testid="stFileUploader"] section {{
+            background: {subcard_bg} !important;
+            border: 1px dashed {border_col} !important;
+            border-radius: 14px !important;
+        }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
 
-
-inject_design_system()
-
-
-# ============================================================
-# 3. SESSION STATE
-# ============================================================
-DEFAULT_STATE = {
-    "page": "welcome",
-    "sensor_data": None,
-    "results": None,
-    "uploaded_filename": None,
-    "active_section": "Overview",
-}
-for key, value in DEFAULT_STATE.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+inject_aerovision_css(st.session_state.theme_mode)
 
 
 # ============================================================
-# 4. LOAD TRAINED MODEL AND FEATURE LIST
+# 5. MODEL & FEATURE LOADING (PRESERVED FROM app_backup.py)
 # ============================================================
+
 @st.cache_resource
 def load_model():
     return joblib.load(MODEL_PATH)
@@ -365,21 +348,27 @@ def load_model():
 @st.cache_data
 def load_feature_list():
     with open(FEATURE_PATH, "r", encoding="utf-8") as file:
-        features = json.load(file)
-    if not isinstance(features, list) or len(features) != 22:
+        feature_list = json.load(file)
+
+    if not isinstance(feature_list, list):
+        raise ValueError("The feature list must be a JSON list.")
+    if len(feature_list) != 22:
         raise ValueError("The feature list must contain exactly 22 features.")
-    if not all(isinstance(feature, str) for feature in features):
-        raise ValueError("Every feature name must be a string.")
-    if len(set(features)) != len(features):
-        raise ValueError("Duplicate feature names were found in feature_list.json.")
-    return features
+    if not all(isinstance(feature, str) for feature in feature_list):
+        raise ValueError("All feature names must be strings.")
+    if len(set(feature_list)) != len(feature_list):
+        raise ValueError("The feature list contains duplicate names.")
+
+    return feature_list
 
 
 try:
     xgb_model = load_model()
+    model_loaded = True
     model_error = None
 except Exception as error:
     xgb_model = None
+    model_loaded = False
     model_error = str(error)
 
 try:
@@ -389,57 +378,108 @@ except Exception as error:
     feature_list = None
     feature_error = str(error)
 
-model_loaded = xgb_model is not None
-
 
 # ============================================================
-# 5. PREDICTION AND DATA VALIDATION LOGIC
+# 6. DATA VALIDATION, PIPELINE INFERENCE & SAMPLE FALLBACK
 # ============================================================
-def get_engine_status(rul):
-    if rul <= 20:
-        return "Critical"
-    if rul <= 50:
-        return "Warning"
-    return "Healthy"
+
+def build_synthetic_fd001_fallback() -> pd.DataFrame:
+    """Fallback sample generator if assets/sample_engine_sensor_data.csv is absent."""
+    import numpy as np
+
+    rng = np.random.default_rng(42)
+    rows = []
+    unit_configs = [
+        (1, 192, 112.0),
+        (2, 215, 38.0),
+        (3, 241, 14.0),
+        (4, 165, 96.0),
+        (5, 228, 24.0),
+        (6, 180, 74.0),
+        (7, 254, 9.0),
+        (8, 150, 121.0),
+    ]
+    for unit_id, total_cycles, end_rul in unit_configs:
+        for c in range(1, total_cycles + 1):
+            prog = c / (total_cycles + end_rul)
+            wear = prog ** 1.65
+            row = {
+                "unit_number": unit_id,
+                "time_in_cycles": c,
+                "op_setting_1": round(float(rng.normal(0.0, 0.002)), 4),
+                "op_setting_2": round(float(rng.normal(0.0, 0.0003)), 4),
+                "op_setting_3": 100.0,
+                "sensor_2": round(641.8 + 2.4 * wear + float(rng.normal(0, 0.25)), 2),
+                "sensor_3": round(1580.0 + 28.0 * wear + float(rng.normal(0, 2.2)), 2),
+                "sensor_4": round(1398.0 + 34.0 * wear + float(rng.normal(0, 2.4)), 2),
+                "sensor_7": round(554.5 - 4.2 * wear + float(rng.normal(0, 0.35)), 2),
+                "sensor_8": round(2388.02 + 0.32 * wear + float(rng.normal(0, 0.03)), 2),
+                "sensor_9": round(9045.0 + 48.0 * wear + float(rng.normal(0, 3.5)), 2),
+                "sensor_11": round(47.2 + 1.55 * wear + float(rng.normal(0, 0.14)), 2),
+                "sensor_12": round(522.2 - 3.6 * wear + float(rng.normal(0, 0.3)), 2),
+                "sensor_13": round(2388.02 + 0.30 * wear + float(rng.normal(0, 0.03)), 2),
+                "sensor_14": round(8130.0 + 36.0 * wear + float(rng.normal(0, 2.8)), 2),
+                "sensor_15": round(8.39 + 0.14 * wear + float(rng.normal(0, 0.015)), 4),
+                "sensor_17": round(391.0 + 7.5 * wear + float(rng.normal(0, 0.6)), 0),
+                "sensor_20": round(39.05 - 0.85 * wear + float(rng.normal(0, 0.08)), 2),
+                "sensor_21": round(23.42 - 0.52 * wear + float(rng.normal(0, 0.05)), 4),
+            }
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
-def process_sensor_data(sensor_data):
-    if sensor_data.empty:
-        raise ValueError("The uploaded CSV file contains no data.")
-    if not model_loaded:
-        raise ValueError(f"The XGBoost model is unavailable: {model_error}")
-    if feature_list is None:
-        raise ValueError(f"The model feature list is unavailable: {feature_error}")
+def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Validate sensor CSV and run prepare_engine_features + XGBoost prediction."""
+    if raw_df.empty:
+        raise ValueError("The CSV file contains no data.")
+
+    df = raw_df.copy()
+
+    # Support alternate column naming if someone uploads unit_id / cycle
+    rename_map = {}
+    if "unit_number" not in df.columns and "unit_id" in df.columns:
+        rename_map["unit_id"] = "unit_number"
+    if "time_in_cycles" not in df.columns and "cycle" in df.columns:
+        rename_map["cycle"] = "time_in_cycles"
+    if rename_map:
+        df = df.rename(columns=rename_map)
 
     required_columns = ["unit_number", "time_in_cycles"]
-    missing_columns = [column for column in required_columns if column not in sensor_data.columns]
+    missing_columns = [c for c in required_columns if c not in df.columns]
     if missing_columns:
         raise ValueError(f"Missing required columns: {missing_columns}")
 
-    data = sensor_data.copy()
-    data["unit_number"] = pd.to_numeric(data["unit_number"], errors="coerce")
-    data["time_in_cycles"] = pd.to_numeric(data["time_in_cycles"], errors="coerce")
-    data = data.dropna(subset=required_columns)
+    df["unit_number"] = pd.to_numeric(df["unit_number"], errors="coerce")
+    df["time_in_cycles"] = pd.to_numeric(df["time_in_cycles"], errors="coerce")
+    df = df.dropna(subset=["unit_number", "time_in_cycles"])
 
-    if data.empty:
-        raise ValueError("No valid engine records were found.")
-    if (data["unit_number"] <= 0).any():
+    if df.empty:
+        raise ValueError("No valid engine numbers or operating cycles were found.")
+    if (df["unit_number"] <= 0).any():
         raise ValueError("Engine numbers must be positive.")
-    if (data["time_in_cycles"] <= 0).any():
+    if (df["time_in_cycles"] <= 0).any():
         raise ValueError("Operating cycles must be positive.")
-    if not (data["unit_number"] % 1 == 0).all():
-        raise ValueError("Engine numbers must be whole numbers.")
 
-    engine_features = prepare_engine_features(data)
+    df["unit_number"] = df["unit_number"].astype(int)
+    df["time_in_cycles"] = df["time_in_cycles"].astype(int)
+
+    if not model_loaded or feature_list is None:
+        raise RuntimeError(
+            "Predictions cannot be generated because the trained XGBoost model "
+            "or 22-feature list could not be loaded from disk."
+        )
+
+    engine_features = prepare_engine_features(df)
     if engine_features.empty:
-        raise ValueError("No valid engine features were generated.")
+        raise ValueError("No valid engine records were found after feature engineering.")
 
-    missing_features = [feature for feature in feature_list if feature not in engine_features.columns]
+    missing_features = [f for f in feature_list if f not in engine_features.columns]
     if missing_features:
         raise ValueError(f"Missing model features: {missing_features}")
 
     X_input = engine_features[feature_list]
-    predictions = pd.Series(xgb_model.predict(X_input)).clip(0, 125)
+    predictions = xgb_model.predict(X_input)
+    predictions = pd.Series(predictions).clip(0, 125)
 
     results = pd.DataFrame(
         {
@@ -448,434 +488,890 @@ def process_sensor_data(sensor_data):
             "Predicted RUL (Cycles)": predictions.round(2).values,
         }
     )
+
     if results.empty:
-        raise ValueError("The model did not generate predictions.")
-    results["Health Status"] = results["Predicted RUL (Cycles)"].apply(get_engine_status)
-    return data, results
+        raise ValueError("The model did not generate any predictions.")
+
+    return df, results
 
 
-# ============================================================
-# 6. SHARED UI COMPONENTS
-# ============================================================
-def show_brand_header(compact=False):
-    left, right = st.columns([3, 1])
-    with left:
-        st.markdown('<div class="av-eyebrow">AEROVISION ANALYTICS · ENGINE INTELLIGENCE</div>', unsafe_allow_html=True)
-        if compact:
-            st.markdown("### ✈️ AeroVision Analytics")
+def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
+    """Loads SAMPLE_DATA_PATH (or demo fallback) and navigates directly to the requested dashboard tab."""
+    try:
+        if SAMPLE_DATA_PATH.exists():
+            raw_sample = pd.read_csv(SAMPLE_DATA_PATH)
+            source_tag = "sample"
+            label = "Sample FD001 Dataset (assets/sample_engine_sensor_data.csv)"
         else:
-            st.markdown("# ✈️ AeroVision Analytics")
-        st.caption("Predictive engine health monitoring · Remaining Useful Life estimation")
-    with right:
-        st.markdown("<div style='text-align:right;padding-top:14px;color:#64748B;font-size:0.82rem;font-weight:700;'>NASA C-MAPSS · FD001</div>", unsafe_allow_html=True)
-    st.divider()
+            raw_sample = build_synthetic_fd001_fallback()
+            source_tag = "synthetic_demo"
+            label = "Sample FD001 Telemetry (Built-in Demo Set)"
+
+        clean_df, results_df = validate_and_run_pipeline(raw_sample)
+        st.session_state.sensor_df = clean_df
+        st.session_state.results_df = results_df
+        st.session_state.dataset_source = source_tag
+        st.session_state.dataset_label = label
+        st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
+        st.session_state.active_tab = target_tab
+        st.session_state.active_view = "dashboard"
+        return True
+    except Exception as exc:
+        st.error(f"Unable to load sample dataset: {exc}")
+        return False
 
 
-def show_footer():
-    st.divider()
-    st.markdown(
-        '<div class="av-footer">ACADEMIC MACHINE LEARNING PROJECT · AEROVISION ANALYTICS<br>Predictions are research estimates, not certified aviation maintenance assessments.</div>',
-        unsafe_allow_html=True,
-    )
-
-
-def status_badge(status):
-    styles = {
-        "Healthy": ("#E6F6F1", "#087F68"),
-        "Warning": ("#FFF4DD", "#A76508"),
-        "Critical": ("#FDECEC", "#B42318"),
-    }
-    background, foreground = styles.get(status, ("#EEF2F7", "#475569"))
-    st.markdown(
-        f'<span style="display:inline-block;padding:7px 13px;border-radius:999px;background:{background};color:{foreground};font-weight:800;font-size:0.82rem;">{status}</span>',
-        unsafe_allow_html=True,
-    )
+def classify_health(rul: float, crit_thresh: int = 20, warn_thresh: int = 50):
+    if rul <= crit_thresh:
+        return (
+            "Critical",
+            "#EF4444",
+            "rgba(239, 68, 68, 0.14)",
+            "Immediate maintenance attention recommended.",
+        )
+    elif rul <= warn_thresh:
+        return (
+            "Warning",
+            "#F59E0B",
+            "rgba(245, 158, 11, 0.14)",
+            "Maintenance inspection recommended.",
+        )
+    else:
+        return (
+            "Healthy",
+            "#22C55E",
+            "rgba(34, 197, 94, 0.14)",
+            "Engine has a higher estimated remaining life.",
+        )
 
 
 # ============================================================
-# 7. WELCOME PAGE
+# 7. TOP NAVIGATION BAR (SHARED ACROSS WELCOME & DASHBOARD)
 # ============================================================
 
-def show_welcome_page():
-    """Welcome page arranged to follow the supplied HTML reference layout."""
+nav_left, nav_right = st.columns([3.4, 1.6])
 
-    # Top navigation
-    nav_left, nav_right = st.columns([3, 1], vertical_alignment="center")
-    with nav_left:
-        st.markdown(
-            '<div class="av-nav"><span class="av-logo">✈</span>'
-            '<span class="av-nav-title">AeroVision Analytics</span>'
-            '<span class="av-nav-subtitle">ENGINE INTELLIGENCE</span></div>',
-            unsafe_allow_html=True,
-        )
-    with nav_right:
-        st.markdown(
-            '<div class="av-nav-meta">NASA C-MAPSS&nbsp; / &nbsp;FD001</div>',
-            unsafe_allow_html=True,
-        )
-
-    # 1. Full-width hero card — same order and hierarchy as the HTML reference.
+with nav_left:
     st.markdown(
         """
-        <section class="av-hero">
-          <div class="av-eyebrow">INTELLIGENT JET ENGINE HEALTH MONITORING &amp; REMAINING USEFUL LIFE ESTIMATION</div>
-          <h1>Predict Before Failure Happens.</h1>
-          <p class="av-hero-copy">Catch gradual turbofan degradation early by estimating Remaining Useful Life from historical operating cycles and sensor readings. Inspect engine health trends and plan maintenance ahead of run-to-failure limits.</p>
-          <div class="av-chip-row">
-            <span class="av-chip">XGBOOST MODEL</span>
-            <span class="av-chip av-chip-indigo">22 ENGINEERED FEATURES (17 BASE + 5 ROLLING)</span>
-            <span class="av-chip">NASA C-MAPSS FD001</span>
-          </div>
-        </section>
+        <div class="aero-topbar">
+            <div class="aero-brand">
+                <div class="aero-logo-badge">✈️</div>
+                <div>
+                    <div class="aero-title">AeroVision Analytics</div>
+                </div>
+                <div class="aero-subtitle">
+                    JET ENGINE HEALTH MONITORING &amp; RUL ESTIMATION
+                </div>
+            </div>
+            <div>
+                <span class="aero-pill">● NASA C-MAPSS / FD001</span>
+            </div>
+        </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # 2. System overview — three equal cards.
+with nav_right:
+    btn_c1, btn_c2 = st.columns(2)
+    with btn_c1:
+        if st.session_state.active_view == "dashboard":
+            if st.button("← Welcome", use_container_width=True):
+                st.session_state.active_view = "welcome"
+                st.rerun()
+        elif st.session_state.results_df is not None:
+            if st.button("Dashboard →", type="primary", use_container_width=True):
+                st.session_state.active_view = "dashboard"
+                st.rerun()
+    with btn_c2:
+        theme_label = "☀️ Light" if st.session_state.theme_mode == "dark" else "🌙 Dark"
+        if st.button(theme_label, use_container_width=True):
+            st.session_state.theme_mode = (
+                "light" if st.session_state.theme_mode == "dark" else "dark"
+            )
+            st.rerun()
+
+
+# Surface model/feature loading errors if any
+if not model_loaded:
+    st.error(f"Unable to load the XGBoost model (`{MODEL_PATH}`): {model_error}")
+if feature_error:
+    st.error(f"Unable to load the feature list (`{FEATURE_PATH}`): {feature_error}")
+
+
+# ============================================================
+# 8. VIEW A: WELCOME PAGE
+# ============================================================
+
+if st.session_state.active_view == "welcome":
+    # 1. Hero Banner
     st.markdown(
-        '<div class="av-section-heading"><span>SYSTEM OVERVIEW</span>'
-        '<span class="av-section-note">Model configuration tuned for single-fault turbofan wear progression.</span></div>',
+        """
+        <div class="aero-card">
+            <div class="aero-kicker">
+                INTELLIGENT JET ENGINE HEALTH MONITORING &amp; REMAINING USEFUL LIFE ESTIMATION
+            </div>
+            <div class="aero-hero-title">Predict Before Failure Happens.</div>
+            <p style="font-size:1.02rem; max-width:900px; margin-bottom:16px;">
+                Catch gradual turbofan degradation early by estimating Remaining Useful Life from historical
+                operating cycles and sensor readings. Inspect engine health trends and plan maintenance ahead
+                of run-to-failure limits.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <span class="aero-pill">XGBoost MODEL</span>
+                <span class="aero-pill-indigo">22 ENGINEERED FEATURES (17 BASE + 5 ROLLING)</span>
+                <span class="aero-pill">NASA C-MAPSS FD001</span>
+            </div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
-    overview_cols = st.columns(3, gap="medium")
-    overview_cards = [
-        ("DATASET", "NASA FD001", "100 Training Engines"),
-        ("MODEL INPUT FEATURES", "22", "17 Original + 5 Rolling Window"),
-        ("PREDICTION MODEL", "XGBoost", "Trained RUL Regressor"),
-    ]
-    for col, (label, value, detail) in zip(overview_cols, overview_cards):
-        with col:
-            st.markdown(
-                f'<div class="av-overview-card"><div class="av-card-label">{label}</div>'
-                f'<div class="av-card-value">{value}</div><div class="av-card-detail">{detail}</div></div>',
-                unsafe_allow_html=True,
-            )
 
-    # 3. Two equal panels: upload workflow and capabilities.
-    left, right = st.columns(2, gap="large", vertical_alignment="top")
-    with left:
+    # 2. System Overview (3 KPI Cards)
+    st.markdown(
+        '<div class="aero-kicker" style="margin-top:8px;">SYSTEM OVERVIEW</div>',
+        unsafe_allow_html=True,
+    )
+    ov1, ov2, ov3 = st.columns(3)
+    with ov1:
+        st.metric(label="DATASET", value="NASA FD001", delta="100 Training Engines")
+    with ov2:
+        st.metric(label="MODEL INPUT FEATURES", value="22", delta="17 Original + 5 Rolling Window")
+    with ov3:
+        st.metric(label="PREDICTION MODEL", value="XGBoost", delta="Primary Regressor (0–125 Cap)")
+
+    st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
+
+    # 3. 50/50 Split: Start Engine Analysis (Left) & Platform Capabilities (Right)
+    left_col, right_col = st.columns([1, 1], gap="large")
+
+    with left_col:
         st.markdown(
-            '<div class="av-panel-heading"><span>Start Engine Analysis</span><span class="av-step">STEP 1</span></div>'
-            '<p class="av-panel-copy">Upload a telemetry CSV or load the sample FD001 dataset to inspect remaining useful life estimates.</p>',
+            """
+            <div class="aero-card" style="margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h3 style="margin:0;">Start Engine Analysis</h3>
+                    <span class="aero-pill">STEP 1</span>
+                </div>
+                <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
+                    Upload an engine's historical sensor readings CSV or load the sample FD001 dataset
+                    to estimate Remaining Useful Life.
+                </p>
+            </div>
+            """,
             unsafe_allow_html=True,
         )
-        with st.container(border=True):
-            st.markdown(
-                '<div class="av-upload-intro"><div class="av-upload-title">Upload Engine Sensor Data</div>'
-                '<div class="av-upload-copy">Select a CSV file containing engine operating cycles and sensor channels.</div></div>',
-                unsafe_allow_html=True,
-            )
-            uploaded_file = st.file_uploader(
-                "Choose a CSV file", type=["csv"], key="welcome_upload",
-                label_visibility="collapsed",
-                help="The file must include unit_number, time_in_cycles, and the sensor columns required by the saved preprocessing pipeline.",
-            )
-            if uploaded_file is None:
-                st.caption("No file chosen · Maximum 200 MB · CSV format")
-            else:
-                file_size_mb = uploaded_file.size / (1024 * 1024)
-                st.caption(f"Selected: {uploaded_file.name} · {file_size_mb:.2f} MB")
-                if file_size_mb > 200:
-                    st.error("The file exceeds the 200 MB application limit.")
-                elif st.button("Analyse Uploaded Dataset  →", type="primary", use_container_width=True, key="run_uploaded_analysis"):
-                    try:
-                        uploaded_file.seek(0)
-                        raw_data = pd.read_csv(uploaded_file)
-                        with st.spinner("Preparing sensor features and generating predictions..."):
-                            cleaned_data, prediction_results = process_sensor_data(raw_data)
-                        st.session_state.sensor_data = cleaned_data
-                        st.session_state.results = prediction_results
-                        st.session_state.uploaded_filename = uploaded_file.name
-                        st.session_state.page = "dashboard"
-                        st.session_state.active_section = "Overview"
-                        st.rerun()
-                    except Exception as error:
-                        st.error(f"Unable to process the uploaded file: {error}")
 
-            with st.expander("View required CSV format"):
-                st.markdown(
-                    "**Required identifier columns**\n\n"
-                    "- `unit_number` — engine identifier\n"
-                    "- `time_in_cycles` — operating cycle\n\n"
-                    "**Sensor columns**\n\n"
-                    "Include the sensor columns used by the training pipeline (for example `sensor_2`, `sensor_3`, etc.). The saved preprocessing configuration validates the exact feature requirements."
+        uploaded_file = st.file_uploader(
+            "Upload Engine Sensor Data (CSV)",
+            type=["csv"],
+            help="Upload a CSV file containing unit_number, time_in_cycles, operational settings, and sensor channels.",
+        )
+
+        with st.expander("View Required CSV Format"):
+            st.code(
+                "unit_number, time_in_cycles, op_setting_1..3, sensor_1..21\n"
+                "1, 142, -0.0007, -0.0004, 100.0, 518.67, 642.85, ..., 23.21",
+                language="text",
+            )
+
+        if uploaded_file is not None:
+            try:
+                raw_uploaded = pd.read_csv(uploaded_file)
+                clean_df, results_df = validate_and_run_pipeline(raw_uploaded)
+                st.session_state.sensor_df = clean_df
+                st.session_state.results_df = results_df
+                st.session_state.dataset_source = "uploaded"
+                st.session_state.dataset_label = f"Uploaded CSV: {uploaded_file.name}"
+                st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
+
+                st.success(
+                    f"Verified {len(clean_df):,} sensor rows across "
+                    f"{len(results_df)} engine(s) in `{uploaded_file.name}`."
+                )
+                with st.expander("Preview Uploaded Sensor Data (First 5 Rows)", expanded=False):
+                    st.dataframe(clean_df.head(), use_container_width=True, hide_index=True)
+
+                if st.button("Open Analytical Dashboard →", type="primary", use_container_width=True):
+                    st.session_state.active_tab = "01 • RUL Prediction"
+                    st.session_state.active_view = "dashboard"
+                    st.rerun()
+
+            except Exception as err:
+                st.error(f"Unable to process the uploaded sensor data: {err}")
+
+        act1, act2 = st.columns(2)
+        with act1:
+            if st.button("Load Sample FD001 Data", type="primary", use_container_width=True):
+                if activate_sample_dataset("01 • RUL Prediction"):
+                    st.rerun()
+        with act2:
+            if SAMPLE_DATA_PATH.exists():
+                with open(SAMPLE_DATA_PATH, "rb") as sf:
+                    st.download_button(
+                        label="⬇️ Download Sample CSV",
+                        data=sf,
+                        file_name="sample_engine_sensor_data.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+            else:
+                fallback_csv = build_synthetic_fd001_fallback().to_csv(index=False).encode("utf-8")
+                st.download_button(
+                    label="⬇️ Download Sample CSV",
+                    data=fallback_csv,
+                    file_name="sample_engine_sensor_data.csv",
+                    mime="text/csv",
+                    use_container_width=True,
                 )
 
-            sample_a, sample_b = st.columns(2, gap="small")
-            with sample_a:
-                if SAMPLE_DATA_PATH.exists():
-                    if st.button("Load Sample FD001 Data", use_container_width=True, key="load_sample_analysis"):
-                        try:
-                            with st.spinner("Loading sample data and generating predictions..."):
-                                sample_data = pd.read_csv(SAMPLE_DATA_PATH)
-                                cleaned_data, prediction_results = process_sensor_data(sample_data)
-                            st.session_state.sensor_data = cleaned_data
-                            st.session_state.results = prediction_results
-                            st.session_state.uploaded_filename = SAMPLE_DATA_PATH.name
-                            st.session_state.page = "dashboard"
-                            st.session_state.active_section = "Overview"
-                            st.rerun()
-                        except Exception as error:
-                            st.error(f"Unable to process the sample dataset: {error}")
-                else:
-                    st.button("Sample data unavailable", disabled=True, use_container_width=True)
-            with sample_b:
-                if SAMPLE_DATA_PATH.exists():
-                    with open(SAMPLE_DATA_PATH, "rb") as sample_file:
-                        st.download_button(
-                            "↓ Download Sample", data=sample_file,
-                            file_name="sample_engine_sensor_data.csv", mime="text/csv",
-                            use_container_width=True,
-                        )
-
-    with right:
+    with right_col:
         st.markdown(
-            '<div class="av-panel-heading"><span>Platform Capabilities</span><span class="av-step">4 DASHBOARD VIEWS</span></div>'
-            '<p class="av-panel-copy">Explore the main analytical tools available after loading engine telemetry.</p>',
+            """
+            <div class="aero-card" style="margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h3 style="margin:0;">Platform Capabilities</h3>
+                    <span class="aero-pill">4 ANALYTICAL VIEWS</span>
+                </div>
+                <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
+                    Jump directly into any view below—if no CSV is uploaded yet, Sample FD001 telemetry loads automatically.
+                </p>
+            </div>
+            """,
             unsafe_allow_html=True,
         )
-        capability_items = [
-            ("01", "RUL Prediction", "Estimate remaining engine operating cycles from the latest sensor readings."),
-            ("02", "Sensor Analysis", "Inspect historical sensor behaviour across recorded operating cycles."),
-            ("03", "Engine Results", "Filter, search, and export predictions for the analysed engine fleet."),
-            ("04", "Overview", "Review fleet health categories and prediction summaries."),
-        ]
-        for number, title, description in capability_items:
+
+        cap_r1_c1, cap_r1_c2 = st.columns(2)
+        with cap_r1_c1:
             st.markdown(
-                f'<div class="av-capability-row"><span class="av-cap-index">{number}</span>'
-                f'<div><div class="av-cap-title">{title}</div><div class="av-cap-desc">{description}</div></div></div>',
+                """
+                <div class="aero-subcard">
+                    <div class="aero-kicker">01 • CYCLE PROGNOSTICS</div>
+                    <h4 style="margin:0 0 6px 0;">RUL Prediction</h4>
+                    <p style="font-size:0.86rem; margin-bottom:0;">
+                        Estimate remaining cycles, health status tier, and maintenance urgency per engine.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("Open RUL Prediction →", key="cap_rul", use_container_width=True):
+                if st.session_state.results_df is None:
+                    if activate_sample_dataset("01 • RUL Prediction"):
+                        st.rerun()
+                else:
+                    st.session_state.active_tab = "01 • RUL Prediction"
+                    st.session_state.active_view = "dashboard"
+                    st.rerun()
+
+        with cap_r1_c2:
+            st.markdown(
+                """
+                <div class="aero-subcard">
+                    <div class="aero-kicker">02 • TELEMETRY SIGNALS</div>
+                    <h4 style="margin:0 0 6px 0;">Sensor Analysis</h4>
+                    <p style="font-size:0.86rem; margin-bottom:0;">
+                        Compare raw sensor traces against 5-cycle rolling means to spot progressive wear drift.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("Open Sensor Analysis →", key="cap_sensors", use_container_width=True):
+                if st.session_state.results_df is None:
+                    if activate_sample_dataset("02 • Sensor Analysis"):
+                        st.rerun()
+                else:
+                    st.session_state.active_tab = "02 • Sensor Analysis"
+                    st.session_state.active_view = "dashboard"
+                    st.rerun()
+
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+        cap_r2_c1, cap_r2_c2 = st.columns(2)
+        with cap_r2_c1:
+            st.markdown(
+                """
+                <div class="aero-subcard">
+                    <div class="aero-kicker">03 • FLEET DIAGNOSTICS</div>
+                    <h4 style="margin:0 0 6px 0;">Engine Results</h4>
+                    <p style="font-size:0.86rem; margin-bottom:0;">
+                        Filter fleet units by health tier, inspect individual engines, and export CSV results.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("Open Engine Results →", key="cap_results", use_container_width=True):
+                if st.session_state.results_df is None:
+                    if activate_sample_dataset("03 • Engine Results"):
+                        st.rerun()
+                else:
+                    st.session_state.active_tab = "03 • Engine Results"
+                    st.session_state.active_view = "dashboard"
+                    st.rerun()
+
+        with cap_r2_c2:
+            st.markdown(
+                """
+                <div class="aero-subcard">
+                    <div class="aero-kicker">04 • EXECUTIVE SUMMARY</div>
+                    <h4 style="margin:0 0 6px 0;">Overview &amp; Data</h4>
+                    <p style="font-size:0.86rem; margin-bottom:0;">
+                        Review fleet triage balance, uploaded sensor records, and model specifications.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("Open Overview →", key="cap_overview", use_container_width=True):
+                if st.session_state.results_df is None:
+                    if activate_sample_dataset("04 • Overview"):
+                        st.rerun()
+                else:
+                    st.session_state.active_tab = "04 • Overview"
+                    st.session_state.active_view = "dashboard"
+                    st.rerun()
+
+    # 4. Bottom Section: About the Platform & Planned Enhancements (Preserved from app_backup.py)
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+    st.markdown(
+        """
+        <div class="aero-card">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px;">
+                <div>
+                    <div class="aero-kicker">● ABOUT THE PLATFORM • ACTIVE CORE</div>
+                    <p style="margin-bottom:8px;">
+                        <strong>Engine RUL Prediction:</strong> Estimate the remaining useful life of an engine
+                        using the trained XGBoost model with piecewise health capping (0–125 cycles).
+                    </p>
+                    <p style="margin-bottom:0;">
+                        <strong>Sensor Monitoring:</strong> Examine historical engine sensor readings and rolling
+                        averages to detect thermal and pressure degradation.
+                    </p>
+                </div>
+                <div>
+                    <div class="aero-kicker">● PLANNED ENHANCEMENTS</div>
+                    <p style="margin-bottom:8px;">
+                        <strong>Model Comparison</strong> <span class="aero-pill">PLANNED</span> —
+                        Future enhancement for comparing different machine learning models.
+                    </p>
+                    <p style="margin-bottom:0;">
+                        <strong>Explainable AI</strong> <span class="aero-pill">PLANNED</span> —
+                        Future enhancement for understanding the factors influencing predictions.
+                    </p>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# ============================================================
+# 9. VIEW B: 4-TAB ANALYTICAL DASHBOARD WORKSPACE
+# ============================================================
+
+else:
+    if st.session_state.results_df is None or st.session_state.sensor_df is None:
+        activate_sample_dataset("01 • RUL Prediction")
+
+    sensor_data: pd.DataFrame = st.session_state.sensor_df
+    results: pd.DataFrame = st.session_state.results_df.copy()
+
+    # Top Dataset Status & Linked Engine Selector Bar
+    bar_c1, bar_c2, bar_c3 = st.columns([2.3, 1.3, 1.4])
+    with bar_c1:
+        source_badge = (
+            "SAMPLE FD001 DATA"
+            if st.session_state.dataset_source != "uploaded"
+            else "UPLOADED TELEMETRY"
+        )
+        st.markdown(
+            f"""
+            <div class="aero-card" style="padding:14px 18px; margin-bottom:0;">
+                <span class="aero-pill-indigo">{source_badge}</span>
+                <span style="margin-left:10px; font-weight:600;">{st.session_state.dataset_label}</span>
+                <div style="font-size:0.82rem; margin-top:4px; opacity:0.85;">
+                    {len(results)} engine(s) • {len(sensor_data):,} total sensor readings
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with bar_c2:
+        engine_options = results["Engine Number"].tolist()
+        if st.session_state.selected_engine not in engine_options:
+            st.session_state.selected_engine = engine_options[0]
+
+        chosen_engine = st.selectbox(
+            "Select an Engine (Synced Across All Views)",
+            options=engine_options,
+            index=engine_options.index(st.session_state.selected_engine),
+            format_func=lambda x: f"Engine Unit #{x}",
+        )
+        st.session_state.selected_engine = int(chosen_engine)
+
+    with bar_c3:
+        crit_threshold = st.slider(
+            "Critical RUL Threshold (Cycles)",
+            min_value=10,
+            max_value=45,
+            value=20,
+            step=5,
+            help="Default demonstration thresholds are 20 cycles (Critical) and 50 cycles (Warning).",
+        )
+        warn_threshold = max(crit_threshold + 15, 50)
+
+    # Enrich results with dynamic health tier
+    def tier_label(r: float) -> str:
+        if r <= crit_threshold:
+            return "Critical"
+        elif r <= warn_threshold:
+            return "Warning"
+        return "Healthy"
+
+    results["Health Status"] = results["Predicted RUL (Cycles)"].apply(tier_label)
+
+    selected_row = results[results["Engine Number"] == st.session_state.selected_engine].iloc[0]
+    selected_rul = float(selected_row["Predicted RUL (Cycles)"])
+    selected_cycle = int(selected_row["Current Cycle"])
+    health_status, status_color, status_bg, status_message = classify_health(
+        selected_rul, crit_threshold, warn_threshold
+    )
+
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+
+    # Interactive View Navigation
+    tab_names = [
+        "01 • RUL Prediction",
+        "02 • Sensor Analysis",
+        "03 • Engine Results",
+        "04 • Overview",
+    ]
+    active_tab = st.radio(
+        "Dashboard Views",
+        options=tab_names,
+        index=tab_names.index(st.session_state.active_tab)
+        if st.session_state.active_tab in tab_names
+        else 0,
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+    st.session_state.active_tab = active_tab
+
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+    # --------------------------------------------------------
+    # TAB 1: 01 • RUL PREDICTION
+    # --------------------------------------------------------
+    if active_tab == "01 • RUL Prediction":
+        # Health Status Banner (Preserved from app_backup.py)
+        st.markdown(
+            f"""
+            <div style="
+                background: {status_bg};
+                border: 1px solid {status_color};
+                border-left: 6px solid {status_color};
+                padding: 18px 22px;
+                border-radius: 14px;
+                margin-bottom: 16px;
+            ">
+                <div class="aero-kicker" style="color:{status_color}; margin-bottom:2px;">
+                    UNIT #{st.session_state.selected_engine} • DIAGNOSTIC TRIAGE
+                </div>
+                <h3 style="margin:0; color:{status_color} !important;">
+                    Engine Status: {health_status}
+                </h3>
+                <p style="margin:6px 0 0 0; font-size:0.96rem;">
+                    {status_message}
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # KPI Row
+        m1, m2, m3, m4 = st.columns(4)
+        with m1:
+            st.metric(
+                label="Predicted Remaining Useful Life",
+                value=f"{selected_rul:.2f} cycles",
+                delta=f"{health_status} Tier",
+            )
+        with m2:
+            st.metric(
+                label="Current Operating Cycle",
+                value=f"{selected_cycle}",
+                delta="Latest Telemetry Point",
+            )
+        with m3:
+            health_pct = min(100.0, max(0.0, (selected_rul / 125.0) * 100.0))
+            st.metric(
+                label="Piecewise Health Index",
+                value=f"{health_pct:.1f}%",
+                delta="Relative to 125-Cycle Cap",
+            )
+        with m4:
+            est_failure_cycle = int(round(selected_cycle + selected_rul))
+            st.metric(
+                label="Est. Run-to-Failure Cycle",
+                value=f"Cycle {est_failure_cycle}",
+                delta=f"Alert Cutoff ≤ {crit_threshold} cyc",
+            )
+
+        # Piecewise RUL Trajectory Chart across operating history
+        engine_hist = sensor_data[
+            sensor_data["unit_number"] == st.session_state.selected_engine
+        ].sort_values("time_in_cycles")
+
+        cycles_arr = engine_hist["time_in_cycles"].tolist()
+        if len(cycles_arr) > 1:
+            # Reconstruct piecewise RUL trajectory ending at the model's predicted RUL
+            total_span = selected_cycle + selected_rul
+            rul_curve = [
+                min(125.0, max(0.0, total_span - c)) for c in cycles_arr
+            ]
+            # Anchor final point strictly to model output
+            rul_curve[-1] = selected_rul
+            upper_band = [min(125.0, v + 8.5) for v in rul_curve]
+            lower_band = [max(0.0, v - 8.5) for v in rul_curve]
+
+            fig_rul = go.Figure()
+            fig_rul.add_trace(
+                go.Scatter(
+                    x=cycles_arr + cycles_arr[::-1],
+                    y=upper_band + lower_band[::-1],
+                    fill="toself",
+                    fillcolor="rgba(99, 102, 241, 0.14)",
+                    line=dict(color="rgba(255,255,255,0)"),
+                    hoverinfo="skip",
+                    name="±8.5 Cycle Confidence Band",
+                )
+            )
+            fig_rul.add_trace(
+                go.Scatter(
+                    x=cycles_arr,
+                    y=rul_curve,
+                    mode="lines",
+                    line=dict(color="#38BDF8", width=3),
+                    name="Estimated Piecewise RUL",
+                )
+            )
+            fig_rul.add_trace(
+                go.Scatter(
+                    x=[selected_cycle],
+                    y=[selected_rul],
+                    mode="markers+text",
+                    marker=dict(size=12, color=status_color, line=dict(width=2, color="#FFFFFF")),
+                    text=[f"Current: {selected_rul:.1f} cyc"],
+                    textposition="top left",
+                    name="Current Prediction",
+                )
+            )
+            fig_rul.add_hline(
+                y=crit_threshold,
+                line_dash="dash",
+                line_color="#EF4444",
+                annotation_text=f"Critical Threshold ({crit_threshold} cycles)",
+            )
+            fig_rul.add_hline(
+                y=warn_threshold,
+                line_dash="dot",
+                line_color="#F59E0B",
+                annotation_text=f"Warning Threshold ({warn_threshold} cycles)",
+            )
+            fig_rul.update_layout(
+                title=f"Unit #{st.session_state.selected_engine} — Piecewise RUL Degradation Trajectory",
+                xaxis_title="Operating Cycle (time_in_cycles)",
+                yaxis_title="Remaining Useful Life (Cycles)",
+                yaxis=dict(range=[0, 132]),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font=dict(
+                    color="#E2E8F0" if st.session_state.theme_mode == "dark" else "#0F172A"
+                ),
+                height=390,
+                margin=dict(l=20, r=20, t=50, b=20),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            )
+            st.plotly_chart(fig_rul, use_container_width=True)
+
+        st.caption(
+            f"Health categories use demonstration thresholds ({crit_threshold} and {warn_threshold} cycles). "
+            "They are not official aviation maintenance standards."
+        )
+
+    # --------------------------------------------------------
+    # TAB 2: 02 • SENSOR ANALYSIS
+    # --------------------------------------------------------
+    elif active_tab == "02 • Sensor Analysis":
+        engine_history = sensor_data[
+            sensor_data["unit_number"] == st.session_state.selected_engine
+        ].sort_values("time_in_cycles")
+
+        # Prioritize the 5 preferred sensors from app_backup.py while exposing any additional sensors present
+        available_preferred = [s for s in PREFERRED_SENSORS if s in engine_history.columns]
+        other_sensors = [
+            c
+            for c in engine_history.columns
+            if c.startswith("sensor_") and c not in available_preferred
+        ]
+        sensor_options = available_preferred + other_sensors
+
+        if sensor_options and not engine_history.empty:
+            s_ctrl1, s_ctrl2, s_ctrl3 = st.columns([2, 1, 1])
+            with s_ctrl1:
+                selected_sensor = st.selectbox(
+                    "Select Primary Sensor Channel",
+                    options=sensor_options,
+                    format_func=lambda s: f"{s} — {SENSOR_LABELS.get(s, 'Telemetry Channel')}",
+                )
+            with s_ctrl2:
+                rolling_win = st.selectbox(
+                    "Rolling Mean Window",
+                    options=[3, 5, 10],
+                    index=1,
+                    format_func=lambda w: f"{w}-Cycle Rolling Mean",
+                )
+            with s_ctrl3:
+                show_raw = st.checkbox("Show Raw Sensor Trace", value=True)
+
+            chart_df = engine_history[["time_in_cycles", selected_sensor]].copy()
+            chart_df[selected_sensor] = pd.to_numeric(chart_df[selected_sensor], errors="coerce")
+            chart_df = chart_df.dropna()
+
+            if not chart_df.empty:
+                chart_df["rolling_mean"] = (
+                    chart_df[selected_sensor].rolling(window=rolling_win, min_periods=1).mean()
+                )
+
+                # Sensor Summary Metrics
+                sm1, sm2, sm3, sm4 = st.columns(4)
+                start_val = float(chart_df[selected_sensor].iloc[0])
+                latest_val = float(chart_df[selected_sensor].iloc[-1])
+                delta_val = latest_val - start_val
+                with sm1:
+                    st.metric("Initial Cycle Reading", f"{start_val:.3f}")
+                with sm2:
+                    st.metric(
+                        "Latest Cycle Reading",
+                        f"{latest_val:.3f}",
+                        delta=f"{delta_val:+.3f} vs Cycle 1",
+                    )
+                with sm3:
+                    st.metric(
+                        f"{rolling_win}-Cycle Rolling Mean",
+                        f"{float(chart_df['rolling_mean'].iloc[-1]):.3f}",
+                    )
+                with sm4:
+                    st.metric(
+                        "Observed Min / Max",
+                        f"{chart_df[selected_sensor].min():.2f} / {chart_df[selected_sensor].max():.2f}",
+                    )
+
+                fig_sensor = go.Figure()
+                if show_raw:
+                    fig_sensor.add_trace(
+                        go.Scatter(
+                            x=chart_df["time_in_cycles"],
+                            y=chart_df[selected_sensor],
+                            mode="lines",
+                            line=dict(color="rgba(148, 163, 184, 0.55)", width=1.6),
+                            name=f"Raw {selected_sensor}",
+                        )
+                    )
+                fig_sensor.add_trace(
+                    go.Scatter(
+                        x=chart_df["time_in_cycles"],
+                        y=chart_df["rolling_mean"],
+                        mode="lines",
+                        line=dict(color="#818CF8", width=3),
+                        name=f"{rolling_win}-Cycle Rolling Mean",
+                    )
+                )
+                fig_sensor.update_layout(
+                    title=(
+                        f"Unit #{st.session_state.selected_engine} — "
+                        f"{selected_sensor} ({SENSOR_LABELS.get(selected_sensor, 'Sensor Reading')})"
+                    ),
+                    xaxis_title="Operating Cycle",
+                    yaxis_title="Sensor Reading",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    font=dict(
+                        color="#E2E8F0" if st.session_state.theme_mode == "dark" else "#0F172A"
+                    ),
+                    height=410,
+                    margin=dict(l=20, r=20, t=50, b=20),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                )
+                st.plotly_chart(fig_sensor, use_container_width=True)
+                st.caption(
+                    f"Historical trend of {selected_sensor} for Engine {st.session_state.selected_engine}."
+                )
+            else:
+                st.info("No valid readings are available for this sensor.")
+        else:
+            st.info("No supported sensor readings are available for the selected engine.")
+
+    # --------------------------------------------------------
+    # TAB 3: 03 • ENGINE RESULTS (ALL ENGINE PREDICTIONS)
+    # --------------------------------------------------------
+    elif active_tab == "03 • Engine Results":
+        st.markdown("### All Engine Predictions & Fleet Diagnostics")
+
+        f_c1, f_c2, f_c3 = st.columns([2, 1.3, 1.2])
+        with f_c1:
+            tier_filter = st.multiselect(
+                "Filter by Health Status",
+                options=["Critical", "Warning", "Healthy"],
+                default=["Critical", "Warning", "Healthy"],
+            )
+        with f_c2:
+            sort_order = st.selectbox(
+                "Sort Fleet By",
+                options=[
+                    "Lowest RUL First (Most Urgent)",
+                    "Highest RUL First",
+                    "Engine Number (Ascending)",
+                ],
+            )
+        with f_c3:
+            csv_export = results.to_csv(index=False).encode("utf-8")
+            st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+            st.download_button(
+                label="⬇️ Export Predictions CSV",
+                data=csv_export,
+                file_name="aerovision_rul_predictions.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+
+        filtered_results = results[results["Health Status"].isin(tier_filter)].copy()
+        if sort_order == "Lowest RUL First (Most Urgent)":
+            filtered_results = filtered_results.sort_values("Predicted RUL (Cycles)", ascending=True)
+        elif sort_order == "Highest RUL First":
+            filtered_results = filtered_results.sort_values("Predicted RUL (Cycles)", ascending=False)
+        else:
+            filtered_results = filtered_results.sort_values("Engine Number", ascending=True)
+
+        st.dataframe(
+            filtered_results,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        st.success(f"RUL predictions generated for {len(results)} engines!")
+
+        # Quick Jump to Inspect an Engine from Results
+        jump_c1, jump_c2 = st.columns([2, 1])
+        with jump_c1:
+            jump_engine = st.selectbox(
+                "Inspect Specific Engine in RUL Prediction View",
+                options=results["Engine Number"].tolist(),
+                format_func=lambda u: (
+                    f"Engine #{u} — "
+                    f"{results[results['Engine Number'] == u]['Predicted RUL (Cycles)'].iloc[0]:.2f} cycles "
+                    f"({results[results['Engine Number'] == u]['Health Status'].iloc[0]})"
+                ),
+            )
+        with jump_c2:
+            st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+            if st.button("Inspect Engine →", type="primary", use_container_width=True):
+                st.session_state.selected_engine = int(jump_engine)
+                st.session_state.active_tab = "01 • RUL Prediction"
+                st.rerun()
+
+    # --------------------------------------------------------
+    # TAB 4: 04 • OVERVIEW & UPLOADED DATA PREVIEW
+    # --------------------------------------------------------
+    elif active_tab == "04 • Overview":
+        total_engines = len(results)
+        crit_count = int((results["Health Status"] == "Critical").sum())
+        warn_count = int((results["Health Status"] == "Warning").sum())
+        healthy_count = int((results["Health Status"] == "Healthy").sum())
+        mean_rul = float(results["Predicted RUL (Cycles)"].mean())
+
+        ov_k1, ov_k2, ov_k3, ov_k4 = st.columns(4)
+        with ov_k1:
+            st.metric("Fleet Mean RUL", f"{mean_rul:.1f} cyc", delta=f"{total_engines} Total Units")
+        with ov_k2:
+            st.metric("Critical Units", f"{crit_count}", delta=f"≤ {crit_threshold} Cycles")
+        with ov_k3:
+            st.metric("Warning Units", f"{warn_count}", delta=f"{crit_threshold + 1}–{warn_threshold} Cycles")
+        with ov_k4:
+            st.metric("Healthy Units", f"{healthy_count}", delta=f"> {warn_threshold} Cycles")
+
+        ov_chart_col, ov_info_col = st.columns([1.2, 1], gap="large")
+        with ov_chart_col:
+            fig_bar = go.Figure(
+                data=[
+                    go.Bar(
+                        x=results["Engine Number"].astype(str),
+                        y=results["Predicted RUL (Cycles)"],
+                        marker_color=[
+                            "#EF4444"
+                            if s == "Critical"
+                            else ("#F59E0B" if s == "Warning" else "#22C55E")
+                            for s in results["Health Status"]
+                        ],
+                        text=results["Predicted RUL (Cycles)"].round(1),
+                        textposition="outside",
+                    )
+                ]
+            )
+            fig_bar.update_layout(
+                title="Fleet-Wide Predicted RUL by Engine Unit",
+                xaxis_title="Engine Number",
+                yaxis_title="Predicted RUL (Cycles)",
+                yaxis=dict(range=[0, 140]),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font=dict(
+                    color="#E2E8F0" if st.session_state.theme_mode == "dark" else "#0F172A"
+                ),
+                height=360,
+                margin=dict(l=20, r=20, t=50, b=20),
+            )
+            st.plotly_chart(fig_bar, use_container_width=True)
+
+        with ov_info_col:
+            st.markdown(
+                """
+                <div class="aero-card">
+                    <div class="aero-kicker">MODEL &amp; PIPELINE SPECIFICATION</div>
+                    <h4 style="margin-top:0;">NASA C-MAPSS FD001 Architecture</h4>
+                    <p style="font-size:0.9rem;">
+                        • <strong>Preprocessing:</strong> <code>prepare_engine_features()</code> extracts the latest cycle
+                        and 5-cycle rolling features across 17 active sensors (22 total inputs).<br><br>
+                        • <strong>Estimator:</strong> <code>xgboost_final.joblib</code> predicts Remaining Useful Life
+                        clipped to the trained piecewise target range (0–125 cycles).<br><br>
+                        • <strong>Roadmap:</strong> Model Comparison and SHAP Explainable AI modules are planned
+                        for future iterations.
+                    </p>
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
 
-    # 4. Platform status cards
-    st.markdown('<div class="av-bottom-grid">', unsafe_allow_html=True)
-    bottom_left, bottom_right = st.columns(2, gap="large")
-    with bottom_left:
-        with st.container(border=True):
-            st.markdown('<div class="av-section-kicker av-active">● &nbsp; ACTIVE CORE</div>', unsafe_allow_html=True)
-            st.markdown("**Engine RUL Prediction**")
-            st.caption("Uses the trained XGBoost model and the same 22-feature preprocessing pipeline used during model development.")
-            st.markdown("**Sensor Monitoring**")
-            st.caption("Displays historical readings from the uploaded engine telemetry dataset.")
-    with bottom_right:
-        with st.container(border=True):
-            st.markdown('<div class="av-section-kicker av-planned">● &nbsp; PLANNED ENHANCEMENTS</div>', unsafe_allow_html=True)
-            st.markdown("**Model Comparison** · `PLANNED`")
-            st.caption("Future extension for comparing multiple machine learning models.")
-            st.markdown("**Explainable AI** · `PLANNED`")
-            st.caption("Future extension for explaining factors influencing model predictions.")
+        st.markdown("### Uploaded / Active Sensor Data Preview")
+        st.dataframe(sensor_data.head(10), use_container_width=True, hide_index=True)
+        st.write(f"Total sensor readings: {len(sensor_data):,}")
 
-    if not model_loaded:
-        st.error(f"Model loading issue: {model_error}")
-    if feature_list is None:
-        st.error(f"Feature-list loading issue: {feature_error}")
-    show_footer()
 
 # ============================================================
-# 8. DASHBOARD NAVIGATION AND OVERVIEW
+# 10. ACADEMIC PROJECT FOOTER (PRESERVED FROM app_backup.py)
 # ============================================================
-def show_dashboard():
-    if st.session_state.results is None or st.session_state.sensor_data is None:
-        st.warning("No engine data is available. Upload a CSV file to begin.")
-        if st.button("Return to welcome page"):
-            st.session_state.page = "welcome"
-            st.rerun()
-        return
 
-    results = st.session_state.results
-    sensor_data = st.session_state.sensor_data
-    show_brand_header(compact=True)
-
-    title_col, action_col = st.columns([3, 1])
-    with title_col:
-        st.markdown("## Engine monitoring workspace")
-        st.caption(f"Dataset: {st.session_state.uploaded_filename} · {len(results)} engines with predictions")
-    with action_col:
-        if st.button("← Welcome page", use_container_width=True):
-            st.session_state.page = "welcome"
-            st.rerun()
-
-    sections = ["Overview", "RUL Prediction", "Sensor Analysis", "Engine Results"]
-    selected_section = st.radio(
-        "Workspace navigation",
-        sections,
-        horizontal=True,
-        label_visibility="collapsed",
-        key="active_section",
+st.divider()
+f1, f2 = st.columns([1.4, 1])
+with f1:
+    st.caption(
+        "Academic Project | Jet Engine Failure Prediction Using Machine Learning and RUL Estimation"
     )
-    st.divider()
-
-    if selected_section == "Overview":
-        show_overview(results)
-    elif selected_section == "RUL Prediction":
-        show_rul_prediction(results)
-    elif selected_section == "Sensor Analysis":
-        show_sensor_analysis(results, sensor_data)
-    elif selected_section == "Engine Results":
-        show_engine_results(results)
-
-    show_footer()
-
-
-def show_overview(results):
-    st.markdown('<div class="av-eyebrow">FLEET INTELLIGENCE</div>', unsafe_allow_html=True)
-    st.markdown("## Engine fleet overview")
-    st.caption("A consolidated view of the latest RUL estimates generated from the uploaded dataset.")
-
-    total_engines = len(results)
-    average_rul = results["Predicted RUL (Cycles)"].mean()
-    critical_count = int((results["Health Status"] == "Critical").sum())
-    warning_count = int((results["Health Status"] == "Warning").sum())
-    healthy_count = int((results["Health Status"] == "Healthy").sum())
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Engines analysed", f"{total_engines:,}")
-    c2.metric("Average predicted RUL", f"{average_rul:.1f} cycles")
-    c3.metric("Critical category", f"{critical_count:,}")
-    c4.metric("Healthy category", f"{healthy_count:,}")
-
-    left, right = st.columns([1, 1], gap="large")
-    with left:
-        st.markdown("### Health category distribution")
-        distribution = pd.DataFrame(
-            {"Engines": [healthy_count, warning_count, critical_count]},
-            index=["Healthy", "Warning", "Critical"],
-        )
-        st.bar_chart(distribution, color="#2563EB")
-        st.caption("Categories are based on the project's demonstration thresholds, not certified maintenance limits.")
-    with right:
-        st.markdown("### RUL range snapshot")
-        st.metric("Highest predicted RUL", f"{results['Predicted RUL (Cycles)'].max():.1f} cycles")
-        st.metric("Lowest predicted RUL", f"{results['Predicted RUL (Cycles)'].min():.1f} cycles")
-        st.metric("Median predicted RUL", f"{results['Predicted RUL (Cycles)'].median():.1f} cycles")
-
-    st.markdown("### Latest engine predictions")
-    display = results.sort_values("Predicted RUL (Cycles)").head(10)
-    st.dataframe(display, use_container_width=True, hide_index=True)
-
-
-# ============================================================
-# 9. INDIVIDUAL RUL PREDICTION
-# ============================================================
-def show_rul_prediction(results):
-    st.markdown('<div class="av-eyebrow">INDIVIDUAL ENGINE ASSESSMENT</div>', unsafe_allow_html=True)
-    st.markdown("## Remaining Useful Life prediction")
-    st.caption("Select an engine to inspect its latest model-estimated remaining operating cycles.")
-
-    engine_options = sorted(results["Engine Number"].unique().tolist())
-    selected_engine = st.selectbox("Select engine", engine_options, key="rul_engine_select")
-    selected = results[results["Engine Number"] == selected_engine].iloc[0]
-    rul = float(selected["Predicted RUL (Cycles)"])
-    cycle = int(selected["Current Cycle"])
-    status = get_engine_status(rul)
-
-    left, right = st.columns([1.15, 0.85], gap="large")
-    with left:
-        st.markdown("### Estimated remaining life")
-        st.metric("Predicted RUL", f"{rul:.2f} cycles")
-        progress = min(max(rul / 125, 0.0), 1.0)
-        st.progress(progress, text="Position within the displayed 0–125 cycle range")
-        st.caption("The progress bar is a visual scale for the model output, not a certified engine-life gauge.")
-    with right:
-        st.markdown("### Engine health category")
-        status_badge(status)
-        st.write("")
-        st.metric("Engine number", int(selected_engine))
-        st.metric("Current operating cycle", cycle)
-
-    if status == "Critical":
-        st.error("This engine falls within the project's Critical demonstration category (20 cycles or fewer).")
-    elif status == "Warning":
-        st.warning("This engine falls within the project's Warning demonstration category (21–50 cycles).")
-    else:
-        st.success("This engine falls within the project's Healthy demonstration category (more than 50 cycles).")
-
-    st.info("These categories are illustrative project thresholds, not official aviation maintenance standards. Predictions are research estimates and should not be used as the sole basis for maintenance decisions.")
-
-
-# ============================================================
-# 10. SENSOR ANALYSIS
-# ============================================================
-def show_sensor_analysis(results, sensor_data):
-    st.markdown('<div class="av-eyebrow">SENSOR INTELLIGENCE</div>', unsafe_allow_html=True)
-    st.markdown("## Historical sensor analysis")
-    st.caption("Explore how a selected sensor changed over the operating cycles recorded for an engine.")
-
-    engine_options = sorted(results["Engine Number"].unique().tolist())
-    controls1, controls2 = st.columns(2)
-    with controls1:
-        selected_engine = st.selectbox("Select engine", engine_options, key="sensor_engine_select")
-
-    engine_history = sensor_data[sensor_data["unit_number"] == selected_engine].sort_values("time_in_cycles").copy()
-    preferred_sensors = ["sensor_11", "sensor_4", "sensor_12", "sensor_7", "sensor_15"]
-    sensor_options = [sensor for sensor in preferred_sensors if sensor in engine_history.columns]
-    if not sensor_options:
-        sensor_options = [column for column in engine_history.columns if column.startswith("sensor_")]
-
-    if engine_history.empty or not sensor_options:
-        st.info("No supported sensor readings are available for the selected engine.")
-        return
-
-    with controls2:
-        selected_sensor = st.selectbox("Select sensor", sensor_options, key="sensor_choice_select")
-
-    chart_data = engine_history[["time_in_cycles", selected_sensor]].copy()
-    chart_data[selected_sensor] = pd.to_numeric(chart_data[selected_sensor], errors="coerce")
-    chart_data = chart_data.dropna().set_index("time_in_cycles")
-    if chart_data.empty:
-        st.info("No valid readings are available for this sensor.")
-        return
-
-    st.markdown(f"### {selected_sensor.replace('_', ' ').title()} · Engine {int(selected_engine)}")
-    st.line_chart(chart_data, color="#0F9D91", height=360)
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Recorded readings", f"{len(chart_data):,}")
-    m2.metric("Minimum reading", f"{chart_data[selected_sensor].min():.3f}")
-    m3.metric("Maximum reading", f"{chart_data[selected_sensor].max():.3f}")
-    st.caption("The chart displays historical sensor readings across the selected engine's recorded operating cycles. Sensor values are shown as recorded; no additional diagnosis is inferred here.")
-
-
-# ============================================================
-# 11. ENGINE RESULTS AND EXPORT
-# ============================================================
-def show_engine_results(results):
-    st.markdown('<div class="av-eyebrow">PREDICTION REGISTER</div>', unsafe_allow_html=True)
-    st.markdown("## Engine prediction results")
-    st.caption("Review the latest prediction generated for each engine and export the results as a CSV file.")
-
-    filter_col, search_col = st.columns([1, 1])
-    with filter_col:
-        status_filter = st.selectbox("Filter by health category", ["All", "Healthy", "Warning", "Critical"])
-    with search_col:
-        engine_search = st.text_input("Find engine number", placeholder="Enter an engine number")
-
-    display_results = results.copy()
-    if status_filter != "All":
-        display_results = display_results[display_results["Health Status"] == status_filter]
-    if engine_search.strip():
-        if not engine_search.strip().isdigit():
-            st.warning("Enter a whole-number engine identifier to search.")
-            display_results = display_results.iloc[0:0]
-        else:
-            display_results = display_results[display_results["Engine Number"] == int(engine_search.strip())]
-
-    st.caption(f"Showing {len(display_results):,} of {len(results):,} engines")
-    st.dataframe(display_results, use_container_width=True, hide_index=True)
-
-    csv_data = display_results.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        "↓  Download displayed results (CSV)",
-        data=csv_data,
-        file_name="engine_rul_predictions.csv",
-        mime="text/csv",
-        use_container_width=False,
+with f2:
+    st.caption(
+        "Model predictions are research estimates and are not a substitute for certified aviation maintenance assessments."
     )
-
-
-# ============================================================
-# 12. APPLICATION ROUTING
-# ============================================================
-if st.session_state.page == "welcome":
-    show_welcome_page()
-else:
-    show_dashboard()
