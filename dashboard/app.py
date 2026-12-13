@@ -1187,7 +1187,7 @@ else:
                         x=chart_df["time_in_cycles"],
                         y=chart_df["rolling_mean"],
                         mode="lines",
-                        line=dict(color="#818CF8", width=3),
+                        line=dict(color="#8DCFF5", width=3),
                         name=f"{rolling_win}-Cycle Rolling Mean",
                     )
                 )
