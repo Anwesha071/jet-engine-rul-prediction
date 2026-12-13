@@ -288,14 +288,25 @@ def inject_aerovision_css(theme: str) -> None:
             transition: all 0.18s ease !important;
         }}
 
-        .stButton > button[kind="primary"] {{
-            background-color: #4338CA !important;
+        .stButton > button[kind="primary"],
+        .stButton > button[data-testid="baseButton-primary"],
+        .stButton > button[data-testid="stBaseButton-primary"] {{
+            background-color: #2563EB !important;
             color: #FFFFFF !important;
-            border-color: #4F46E5 !important;
+            border-color: #1D4ED8 !important;
         }}
 
-        .stButton > button[kind="primary"]:hover {{
-            background-color: #3730A3 !important;
+        .stButton > button[kind="primary"] *,
+        .stButton > button[data-testid="baseButton-primary"] *,
+        .stButton > button[data-testid="stBaseButton-primary"] * {{
+            color: #FFFFFF !important;
+        }}
+
+        .stButton > button[kind="primary"]:hover,
+        .stButton > button[data-testid="baseButton-primary"]:hover,
+        .stButton > button[data-testid="stBaseButton-primary"]:hover {{
+            background-color: #1D4ED8 !important;
+            border-color: #1E40AF !important;
         }}
 
         /* Tabs */
