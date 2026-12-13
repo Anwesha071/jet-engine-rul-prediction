@@ -148,16 +148,19 @@ def inject_aerovision_css(theme: str) -> None:
             color: {text_primary} !important;
         }}
 
-        /* 2. Strip outer wrapper container backgrounds & borders (including Streamlit Cloud) */
+        /* 2. Strip outer wrapper container backgrounds & borders (Streamlit 1.37+ & Cloud) */
         [data-testid="stAppViewContainer"],
-        [data-testid="stAppViewContainer"] > .main,
+        [data-testid="stAppViewContainer"] > div,
         [data-testid="stAppViewContainer"] > section,
+        [data-testid="stAppViewContainer"] > .main,
         [data-testid="stAppViewBlockContainer"],
         [data-testid="stHeader"],
         header[data-testid="stHeader"],
         [data-testid="stToolbar"],
         [data-testid="stMain"],
+        [data-testid="stMain"] > div,
         [data-testid="stMainBlockContainer"],
+        [data-testid="stMainBlockContainer"] > div:first-child,
         section.main > div,
         .main .block-container,
         .block-container {{
@@ -167,6 +170,7 @@ def inject_aerovision_css(theme: str) -> None:
             border-radius: 0 !important;
             box-shadow: none !important;
         }}
+
 
         .main .block-container,
         .block-container,
