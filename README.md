@@ -2,7 +2,7 @@
 
 An end-to-end machine learning and predictive maintenance application for turbofan jet engine prognostics using the **NASA C-MAPSS (FD001)** dataset. Built with **XGBoost** and **Streamlit**, AeroVision estimates Remaining Useful Life (RUL) from engine telemetry, tracks sensor degradation trends, and triages fleet maintenance risk.
 
-- **Live Dashboard:** [Launch AeroVision Analytics](https://your-app-name.streamlit.app) *(Replace with your deployed Streamlit Cloud URL)*
+- **Live Dashboard:** [Launch AeroVision Analytics](https://jet-engine-rul-prediction-sgpyzsrrxwp69dimeniyxc.streamlit.app/)
 
 ---
 
