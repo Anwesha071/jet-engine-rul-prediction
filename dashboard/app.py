@@ -317,8 +317,8 @@ def inject_aerovision_css(theme: str) -> None:
             margin: 4px 0 12px 0;
         }}
 
-        
-        /* Unified Solid White / Dark Curved Control Box (Target ONLY the inner bordered container) */
+        /* Unified Solid White / Dark Curved Control Box */
+        [data-testid="stVerticalBlock"]:has(#top-control-anchor):not(:has([data-testid="stColumn"])),
         [data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor):not(:has([data-testid="stVerticalBlockBorderWrapper"])),
         [data-testid="stLayoutWrapper"]:has(#top-control-anchor):not(:has([data-testid="stLayoutWrapper"])) {{
             background-color: {card_bg} !important;
@@ -328,7 +328,8 @@ def inject_aerovision_css(theme: str) -> None:
             box-shadow: {card_shadow} !important;
         }}
 
-        /* Welcome Page: Unified Start Engine Analysis Solid Card */
+        /* Welcome Page: Unified Start Engine Analysis Solid White Card */
+        [data-testid="stColumn"] [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor):not(:has([data-testid="stVerticalBlock"] #welcome-analysis-anchor)),
         [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor):not(:has([data-testid="stVerticalBlockBorderWrapper"])),
         [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor):not(:has([data-testid="stLayoutWrapper"])) {{
             background-color: {card_bg} !important;
@@ -346,7 +347,8 @@ def inject_aerovision_css(theme: str) -> None:
             padding: 18px 20px !important;
         }}
 
-        /* Welcome Page: Unified Platform Capabilities Solid Card */
+        /* Welcome Page: Unified Platform Capabilities Solid White Card */
+        [data-testid="stColumn"] [data-testid="stVerticalBlock"]:has(#welcome-capabilities-anchor):not(:has([data-testid="stVerticalBlock"] #welcome-capabilities-anchor)),
         [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-capabilities-anchor):not(:has([data-testid="stVerticalBlockBorderWrapper"])),
         [data-testid="stLayoutWrapper"]:has(#welcome-capabilities-anchor):not(:has([data-testid="stLayoutWrapper"])) {{
             background-color: {card_bg} !important;
@@ -355,6 +357,7 @@ def inject_aerovision_css(theme: str) -> None:
             padding: 24px 28px !important;
             box-shadow: {card_shadow} !important;
         }}
+    
 
         /* Metric Cards (Solid White Floating Cards) */
         [data-testid="stMetric"] {{
