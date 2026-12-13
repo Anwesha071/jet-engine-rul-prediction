@@ -296,7 +296,11 @@ def inject_aerovision_css(theme: str) -> None:
             border: 1px solid {border_col};
             border-radius: 14px;
             padding: 18px;
-            height: 100%;
+            min-height: 168px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            margin-bottom: 10px;
         }}
 
         .aero-kicker {{
