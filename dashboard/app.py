@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -7,7 +8,14 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from preprocessing import FINAL_FEATURES, ROLLING_WINDOW, SELECTED_FEATURES, prepare_engine_features
+import preprocessing
+from preprocessing import (
+    FINAL_FEATURES,
+    ROLLING_SENSORS,
+    ROLLING_WINDOW,
+    SELECTED_FEATURES,
+    prepare_engine_features,
+)
 
 
 # ============================================================
@@ -79,6 +87,9 @@ if "dataset_source" not in st.session_state:
 
 if "dataset_label" not in st.session_state:
     st.session_state.dataset_label = ""
+
+if "uploaded_file_hash" not in st.session_state:
+    st.session_state.uploaded_file_hash = None
 
 if "sensor_df" not in st.session_state:
     st.session_state.sensor_df = None
@@ -433,7 +444,10 @@ def load_model_metadata():
     if not METADATA_PATH.exists():
         return None
     with open(METADATA_PATH, "r", encoding="utf-8") as file:
-        return json.load(file)
+        data = json.load(file)
+    if not isinstance(data, dict):
+        raise ValueError("Model metadata JSON must be an object.")
+    return data
 
 
 try:
@@ -452,7 +466,12 @@ except Exception as error:
     feature_list = None
     feature_error = str(error)
 
-model_metadata = load_model_metadata()
+try:
+    model_metadata = load_model_metadata()
+    metadata_error = None
+except Exception as error:
+    model_metadata = None
+    metadata_error = str(error)
 
 
 # ============================================================
@@ -508,7 +527,7 @@ def build_synthetic_fd001_fallback() -> pd.DataFrame:
 
 def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Validate sensor CSV strictly (schema, integer engine/cycle IDs, duplicates,
+    Validate sensor CSV strictly (schema, finite integer engine/cycle IDs, duplicates,
     and missing/non-numeric sensor values) before running prepare_engine_features
     and XGBoost inference.
     """
@@ -536,6 +555,11 @@ def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         raise ValueError(
             f"Found {bad_count} row(s) with missing or non-numeric "
             "`unit_number` or `time_in_cycles` values. All rows must be valid."
+        )
+
+    if not np.isfinite(unit_num).all() or not np.isfinite(cycle_num).all():
+        raise ValueError(
+            "`unit_number` and `time_in_cycles` must contain finite numeric values."
         )
 
     non_int_mask = ((unit_num % 1) != 0) | ((cycle_num % 1) != 0)
@@ -616,25 +640,42 @@ def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
 @st.cache_data(show_spinner=False)
 def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Generate genuine historical RUL predictions at every operating cycle of a single
-    engine by applying the exact same rolling-window feature calculation and XGBoost
-    model sequentially across its recorded history.
+    Generate historical RUL predictions at every operating cycle of a single engine
+    using the exact same feature engineering rules, rolling window, column names,
+    and feature ordering as prepare_engine_features() in preprocessing.py.
     """
     if engine_df.empty or not model_loaded or feature_list is None:
         return pd.DataFrame(columns=["time_in_cycles", "predicted_rul"])
 
-    data = engine_df.sort_values("time_in_cycles").copy()
-    for sensor in ["sensor_11", "sensor_4", "sensor_12", "sensor_7", "sensor_15"]:
-        data[f"{sensor}_rolling_mean"] = (
-            data[sensor].rolling(window=ROLLING_WINDOW, min_periods=1).mean()
-        )
+    if hasattr(preprocessing, "prepare_all_engine_cycles"):
+        cycle_features = preprocessing.prepare_all_engine_cycles(engine_df)
+    else:
+        data = engine_df[REQUIRED_INPUT_COLUMNS].copy()
+        for col in REQUIRED_INPUT_COLUMNS:
+            data[col] = pd.to_numeric(data[col], errors="coerce")
 
-    X_hist = data[feature_list]
+        if data.isnull().any().any():
+            return pd.DataFrame(columns=["time_in_cycles", "predicted_rul"])
+
+        data = data.sort_values(["unit_number", "time_in_cycles"]).copy()
+        for sensor in ROLLING_SENSORS:
+            data[f"{sensor}_rolling_mean"] = (
+                data.groupby("unit_number")[sensor]
+                .transform(
+                    lambda values: values.rolling(
+                        window=ROLLING_WINDOW,
+                        min_periods=1,
+                    ).mean()
+                )
+            )
+        cycle_features = data[["unit_number", "time_in_cycles"] + FINAL_FEATURES].copy()
+
+    X_hist = cycle_features[feature_list]
     preds = np.clip(xgb_model.predict(X_hist), 0, 125)
 
     return pd.DataFrame(
         {
-            "time_in_cycles": data["time_in_cycles"].astype(int).values,
+            "time_in_cycles": cycle_features["time_in_cycles"].astype(int).values,
             "predicted_rul": np.round(preds, 2),
         }
     )
@@ -657,6 +698,7 @@ def activate_sample_dataset(target_tab: str = "01 • RUL Prediction") -> bool:
         st.session_state.results_df = results_df
         st.session_state.dataset_source = source_tag
         st.session_state.dataset_label = label
+        st.session_state.uploaded_file_hash = None
         st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
         st.session_state.active_tab = target_tab
         st.session_state.active_view = "dashboard"
@@ -697,8 +739,17 @@ def classify_health(rul: float, crit_thresh: int = 20, warn_thresh: int = 50):
 nav_left, nav_right = st.columns([3.4, 1.6])
 
 with nav_left:
+    if st.session_state.dataset_source == "uploaded":
+        nav_dataset_pill = '<span class="aero-pill-indigo">● UPLOADED CUSTOM SENSOR DATA</span>'
+    elif st.session_state.dataset_source == "synthetic_demo":
+        nav_dataset_pill = '<span class="aero-pill-amber">● SYNTHETIC DEMO DATA</span>'
+    elif st.session_state.dataset_source == "sample":
+        nav_dataset_pill = '<span class="aero-pill">● NASA C-MAPSS / FD001 SAMPLE</span>'
+    else:
+        nav_dataset_pill = '<span class="aero-pill">● NASA C-MAPSS / FD001 BENCHMARK</span>'
+
     st.markdown(
-        """
+        f"""
         <div class="aero-topbar">
             <div class="aero-brand">
                 <div class="aero-logo-badge">✈️</div>
@@ -710,7 +761,7 @@ with nav_left:
                 </div>
             </div>
             <div>
-                <span class="aero-pill">● NASA C-MAPSS / FD001</span>
+                {nav_dataset_pill}
             </div>
         </div>
         """,
@@ -737,11 +788,13 @@ with nav_right:
             st.rerun()
 
 
-# Surface model/feature loading errors if any
+# Surface model/feature/metadata loading errors if any
 if not model_loaded:
     st.error(f"Unable to load the XGBoost model (`{MODEL_PATH}`): {model_error}")
 if feature_error:
     st.error(f"Unable to load or verify the feature list (`{FEATURE_PATH}`): {feature_error}")
+if metadata_error:
+    st.warning(f"Model metadata file (`{METADATA_PATH}`) could not be parsed: {metadata_error}")
 
 
 # ============================================================
@@ -798,18 +851,33 @@ if st.session_state.active_view == "welcome":
                 delta=f"{len(st.session_state.results_df)} Engine(s) • {len(st.session_state.sensor_df):,} Rows",
             )
         else:
-            train_engines = model_metadata.get("training_engines", 100) if model_metadata else 100
+            train_engines = (
+                model_metadata.get("training_engines")
+                if isinstance(model_metadata, dict)
+                else None
+            )
+            delta_text = (
+                f"{train_engines} Training Engines (No Active CSV)"
+                if isinstance(train_engines, int)
+                else "Training Benchmark (No Active CSV)"
+            )
             st.metric(
                 label="TRAINING BENCHMARK",
                 value="NASA FD001",
-                delta=f"{train_engines} Training Engines (No Active CSV)",
+                delta=delta_text,
             )
     with ov2:
         st.metric(label="MODEL INPUT FEATURES", value="22", delta="17 Base + 5 Rolling Window")
     with ov3:
+        xgb_meta = (
+            model_metadata.get("models", {}).get("XGBoost", {})
+            if isinstance(model_metadata, dict) and isinstance(model_metadata.get("models"), dict)
+            else {}
+        )
+        raw_r2 = xgb_meta.get("official_test_r2") if isinstance(xgb_meta, dict) else None
         test_r2_note = (
-            f"Test R² = {model_metadata['models']['XGBoost']['official_test_r2']:.4f} (0–125 Cap)"
-            if model_metadata and "models" in model_metadata and "XGBoost" in model_metadata["models"]
+            f"Test R² = {float(raw_r2):.4f} (0–125 Cap)"
+            if isinstance(raw_r2, (int, float))
             else "Primary Regressor (0–125 Cap)"
         )
         st.metric(label="PREDICTION MODEL", value="XGBoost", delta=test_r2_note)
@@ -854,14 +922,25 @@ if st.session_state.active_view == "welcome":
                 )
 
             if uploaded_file is not None:
+                file_bytes = uploaded_file.getvalue()
+                file_hash = hashlib.sha256(file_bytes).hexdigest()
                 try:
-                    raw_uploaded = pd.read_csv(uploaded_file)
-                    clean_df, results_df = validate_and_run_pipeline(raw_uploaded)
-                    st.session_state.sensor_df = clean_df
-                    st.session_state.results_df = results_df
-                    st.session_state.dataset_source = "uploaded"
-                    st.session_state.dataset_label = f"Uploaded CSV: {uploaded_file.name}"
-                    st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
+                    if (
+                        st.session_state.uploaded_file_hash != file_hash
+                        or st.session_state.dataset_source != "uploaded"
+                        or st.session_state.results_df is None
+                    ):
+                        raw_uploaded = pd.read_csv(uploaded_file)
+                        clean_df, results_df = validate_and_run_pipeline(raw_uploaded)
+                        st.session_state.sensor_df = clean_df
+                        st.session_state.results_df = results_df
+                        st.session_state.dataset_source = "uploaded"
+                        st.session_state.dataset_label = f"Uploaded CSV: {uploaded_file.name}"
+                        st.session_state.uploaded_file_hash = file_hash
+                        st.session_state.selected_engine = int(results_df["Engine Number"].iloc[0])
+
+                    clean_df = st.session_state.sensor_df
+                    results_df = st.session_state.results_df
 
                     st.success(
                         f"Verified {len(clean_df):,} sensor rows across "
@@ -876,6 +955,7 @@ if st.session_state.active_view == "welcome":
                         st.rerun()
 
                 except Exception as err:
+                    st.session_state.uploaded_file_hash = None
                     st.error(f"Unable to process the uploaded sensor data: {err}")
 
             st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
@@ -1527,13 +1607,13 @@ else:
 
         with ov_info_col:
             st.markdown(
-                """
+                f"""
                 <div class="aero-card">
                     <div class="aero-kicker">MODEL &amp; PIPELINE SPECIFICATION</div>
                     <h4 style="margin-top:0;">NASA C-MAPSS FD001 Architecture</h4>
                     <p style="font-size:0.9rem;">
                         • <strong>Preprocessing:</strong> <code>prepare_engine_features()</code> extracts the latest cycle
-                        and 5-cycle rolling means across 5 key sensors plus 17 base features (22 total inputs).<br><br>
+                        and {ROLLING_WINDOW}-cycle rolling means across {len(ROLLING_SENSORS)} key sensors plus 17 base features (22 total inputs).<br><br>
                         • <strong>Estimator:</strong> <code>xgboost_final.joblib</code> predicts Remaining Useful Life
                         clipped to the trained piecewise target range (0–125 cycles).<br><br>
                         • <strong>Roadmap:</strong> Interactive Model Comparison and SHAP Explainable AI modules
@@ -1544,20 +1624,30 @@ else:
                 unsafe_allow_html=True,
             )
 
-        # Genuine Official Test-Set Benchmark Metrics from models/final_model_metadata.json
-        if model_metadata and "models" in model_metadata:
+        # Verified Offline Test-Set Evaluation Metrics from models/final_model_metadata.json
+        if isinstance(model_metadata, dict) and isinstance(model_metadata.get("models"), dict):
+            dataset_name = model_metadata.get("dataset", "NASA C-MAPSS FD001")
+            train_eng = model_metadata.get("training_engines")
+            train_obs = model_metadata.get("training_observations")
+            meta_subtitle = (
+                f"Recorded offline test-set evaluation metrics from <code>models/final_model_metadata.json</code>"
+                + (
+                    f" ({dataset_name}, trained on {train_eng} engines / {train_obs:,} observations)."
+                    if isinstance(train_eng, int) and isinstance(train_obs, int)
+                    else f" ({dataset_name})."
+                )
+            )
             st.markdown(
-                """
+                f"""
                 <div class="aero-card" style="padding-bottom:14px;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
                         <div>
-                            <h4 style="margin:0;">Official NASA C-MAPSS FD001 Test-Set Benchmark</h4>
+                            <h4 style="margin:0;">Recorded Offline Test-Set Evaluation Metrics</h4>
                             <p style="font-size:0.86rem; margin:4px 0 0 0;">
-                                Recorded offline evaluation metrics from <code>models/final_model_metadata.json</code>
-                                (100 FD001 test engines).
+                                {meta_subtitle}
                             </p>
                         </div>
-                        <span class="aero-pill-indigo">VERIFIED METADATA</span>
+                        <span class="aero-pill-indigo">METADATA VERIFIED</span>
                     </div>
                 </div>
                 """,
@@ -1566,17 +1656,23 @@ else:
 
             eval_rows = []
             for m_name, m_stats in model_metadata["models"].items():
-                eval_rows.append(
-                    {
-                        "Model": m_name,
-                        "Active in App": "Yes (Primary)" if m_name == "XGBoost" else "Benchmark Only",
-                        "Test MAE (Cycles)": round(float(m_stats["official_test_mae"]), 4),
-                        "Test RMSE (Cycles)": round(float(m_stats["official_test_rmse"]), 4),
-                        "Test R²": round(float(m_stats["official_test_r2"]), 4),
-                        "NASA Asymmetric Score": round(float(m_stats["official_test_nasa_score"]), 2),
-                    }
-                )
-            st.dataframe(pd.DataFrame(eval_rows), use_container_width=True, hide_index=True)
+                if isinstance(m_stats, dict):
+                    mae_val = m_stats.get("official_test_mae")
+                    rmse_val = m_stats.get("official_test_rmse")
+                    r2_val = m_stats.get("official_test_r2")
+                    nasa_val = m_stats.get("official_test_nasa_score")
+                    eval_rows.append(
+                        {
+                            "Model": m_name,
+                            "Active in App": "Yes (Primary)" if m_name == "XGBoost" else "Benchmark Only",
+                            "Test MAE (Cycles)": round(float(mae_val), 4) if isinstance(mae_val, (int, float)) else None,
+                            "Test RMSE (Cycles)": round(float(rmse_val), 4) if isinstance(rmse_val, (int, float)) else None,
+                            "Test R²": round(float(r2_val), 4) if isinstance(r2_val, (int, float)) else None,
+                            "NASA Asymmetric Score": round(float(nasa_val), 2) if isinstance(nasa_val, (int, float)) else None,
+                        }
+                    )
+            if eval_rows:
+                st.dataframe(pd.DataFrame(eval_rows), use_container_width=True, hide_index=True)
 
         st.markdown("### Active Sensor Data Preview")
         st.dataframe(sensor_data.head(10), use_container_width=True, hide_index=True)
