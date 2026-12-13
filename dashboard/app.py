@@ -317,10 +317,10 @@ def inject_aerovision_css(theme: str) -> None:
             margin: 4px 0 12px 0;
         }}
 
-        /* Unified Solid White / Dark Curved Control Box */
-        [data-testid="stVerticalBlock"]:has(#top-control-anchor),
-        [data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor),
-        [data-testid="stLayoutWrapper"]:has(#top-control-anchor) {{
+        
+        /* Unified Solid White / Dark Curved Control Box (Target ONLY the inner bordered container) */
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor):not(:has([data-testid="stVerticalBlockBorderWrapper"])),
+        [data-testid="stLayoutWrapper"]:has(#top-control-anchor):not(:has([data-testid="stLayoutWrapper"])) {{
             background-color: {card_bg} !important;
             border: 1px solid {border_col} !important;
             border-radius: 16px !important;
@@ -328,17 +328,9 @@ def inject_aerovision_css(theme: str) -> None:
             box-shadow: {card_shadow} !important;
         }}
 
-        [data-testid="stVerticalBlock"]:has(#top-control-anchor) [data-testid="stVerticalBlock"] {{
-            background-color: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-            box-shadow: none !important;
-        }}
-
         /* Welcome Page: Unified Start Engine Analysis Solid Card */
-        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor),
-        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor),
-        [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor) {{
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor):not(:has([data-testid="stVerticalBlockBorderWrapper"])),
+        [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor):not(:has([data-testid="stLayoutWrapper"])) {{
             background-color: {card_bg} !important;
             border: 1px solid {border_col} !important;
             border-radius: 16px !important;
@@ -346,15 +338,8 @@ def inject_aerovision_css(theme: str) -> None:
             box-shadow: {card_shadow} !important;
         }}
 
-        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stVerticalBlock"] {{
-            background-color: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-            box-shadow: none !important;
-        }}
-
         /* Dashed inner dropzone box for the CSV uploader */
-        [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stFileUploader"] {{
+        [data-testid="stFileUploader"] {{
             background-color: {"rgba(15, 23, 42, 0.55)" if is_dark else "#F8FAFC"} !important;
             border: 1.5px dashed {"#334155" if is_dark else "#CBD5E1"} !important;
             border-radius: 14px !important;
@@ -362,21 +347,13 @@ def inject_aerovision_css(theme: str) -> None:
         }}
 
         /* Welcome Page: Unified Platform Capabilities Solid Card */
-        [data-testid="stVerticalBlock"]:has(#welcome-capabilities-anchor),
-        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-capabilities-anchor),
-        [data-testid="stLayoutWrapper"]:has(#welcome-capabilities-anchor) {{
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-capabilities-anchor):not(:has([data-testid="stVerticalBlockBorderWrapper"])),
+        [data-testid="stLayoutWrapper"]:has(#welcome-capabilities-anchor):not(:has([data-testid="stLayoutWrapper"])) {{
             background-color: {card_bg} !important;
             border: 1px solid {border_col} !important;
             border-radius: 16px !important;
             padding: 24px 28px !important;
             box-shadow: {card_shadow} !important;
-        }}
-
-        [data-testid="stVerticalBlock"]:has(#welcome-capabilities-anchor) [data-testid="stVerticalBlock"] {{
-            background-color: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-            box-shadow: none !important;
         }}
 
         /* Metric Cards (Solid White Floating Cards) */
