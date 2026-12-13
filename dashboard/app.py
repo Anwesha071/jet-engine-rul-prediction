@@ -1,3 +1,4 @@
+import math
 import hashlib
 import json
 from pathlib import Path
@@ -7,7 +8,6 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-import math
 
 import preprocessing
 from preprocessing import (
@@ -68,6 +68,12 @@ SENSOR_LABELS = {
 }
 
 REQUIRED_INPUT_COLUMNS = ["unit_number", "time_in_cycles"] + SELECTED_FEATURES
+
+def safe_metric(value, digits=4):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if math.isfinite(float(value)):
+            return round(float(value), digits)
+    return None
 
 
 # ============================================================
@@ -641,24 +647,31 @@ def validate_and_run_pipeline(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
 @st.cache_data(show_spinner=False)
 def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Generate historical RUL predictions at every operating cycle of a single engine
-    using the exact same feature engineering rules, rolling window, column names,
-    and feature ordering as prepare_engine_features() in preprocessing.py.
+    Generate historical RUL predictions at every operating cycle of one engine
+    using the same feature engineering rules as prepare_engine_features().
     """
+    empty_result = pd.DataFrame(
+        columns=["time_in_cycles", "predicted_rul"]
+    )
+
     if engine_df.empty or not model_loaded or feature_list is None:
-        return pd.DataFrame(columns=["time_in_cycles", "predicted_rul"])
+        return empty_result
 
     if hasattr(preprocessing, "prepare_all_engine_cycles"):
         cycle_features = preprocessing.prepare_all_engine_cycles(engine_df)
     else:
         data = engine_df[REQUIRED_INPUT_COLUMNS].copy()
+
         for col in REQUIRED_INPUT_COLUMNS:
             data[col] = pd.to_numeric(data[col], errors="coerce")
 
         if data.isnull().any().any():
-            return pd.DataFrame(columns=["time_in_cycles", "predicted_rul"])
+            return empty_result
 
-        data = data.sort_values(["unit_number", "time_in_cycles"]).copy()
+        data = data.sort_values(
+            ["unit_number", "time_in_cycles"]
+        ).copy()
+
         for sensor in ROLLING_SENSORS:
             data[f"{sensor}_rolling_mean"] = (
                 data.groupby("unit_number")[sensor]
@@ -669,9 +682,13 @@ def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
                     ).mean()
                 )
             )
-        cycle_features = data[["unit_number", "time_in_cycles"] + FINAL_FEATURES].copy()
 
-        missing_features = [
+        cycle_features = data[
+            ["unit_number", "time_in_cycles"] + FINAL_FEATURES
+        ].copy()
+
+    # Validate features after either feature-engineering path.
+    missing_features = [
         feature for feature in feature_list
         if feature not in cycle_features.columns
     ]
@@ -690,11 +707,17 @@ def compute_engine_cycle_trajectory(engine_df: pd.DataFrame) -> pd.DataFrame:
             "Invalid or non-finite values found in trajectory features."
         )
 
-    preds = np.clip(xgb_model.predict(X_hist), 0, 125)
+    preds = np.clip(
+        xgb_model.predict(X_hist),
+        0,
+        125,
+    )
 
     return pd.DataFrame(
         {
-            "time_in_cycles": cycle_features["time_in_cycles"].astype(int).values,
+            "time_in_cycles": cycle_features[
+                "time_in_cycles"
+            ].astype(int).values,
             "predicted_rul": np.round(preds, 2),
         }
     )
@@ -906,16 +929,30 @@ if st.session_state.active_view == "welcome":
     with ov3:
         xgb_meta = (
             model_metadata.get("models", {}).get("XGBoost", {})
-            if isinstance(model_metadata, dict) and isinstance(model_metadata.get("models"), dict)
+            if isinstance(model_metadata, dict)
+            and isinstance(model_metadata.get("models"), dict)
             else {}
         )
-        raw_r2 = xgb_meta.get("official_test_r2") if isinstance(xgb_meta, dict) else None
-        test_r2_note = (
-            f"Test R² = {float(raw_r2):.4f} (0–125 Cap)"
-            if isinstance(raw_r2, (int, float))
+        raw_r2 = (
+            xgb_meta.get("official_test_r2")
+            if isinstance(xgb_meta, dict)
+            else None
+        )
+        
+        display_r2 = safe_metric(raw_r2, 4)
+        
+        r2_note = (
+            f"Recorded R² = {display_r2:.4f} (0–125 Cap)"
+            if display_r2 is not None
             else "Primary Regressor (0–125 Cap)"
         )
-        st.metric(label="PREDICTION MODEL", value="XGBoost", delta=test_r2_note)
+        
+        st.metric(
+            label="PREDICTION MODEL",
+            value="XGBoost",
+            delta=r2_note,
+        )
+        
 
     st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
 
@@ -1662,7 +1699,7 @@ else:
                 unsafe_allow_html=True,
             )
 
-                # Recorded Evaluation Metrics from models/final_model_metadata.json
+        # Recorded Evaluation Metrics from models/final_model_metadata.json
         if isinstance(model_metadata, dict) and isinstance(model_metadata.get("models"), dict):
             dataset_name = model_metadata.get("dataset", "NASA C-MAPSS FD001")
             train_eng = model_metadata.get("training_engines")
@@ -1706,9 +1743,9 @@ else:
                         {
                             "Model": m_name,
                             "Active in App": "Yes (Primary)" if m_name == "XGBoost" else "Benchmark Only",
-                            "Test MAE (Cycles)": safe_metric(mae_val, 4),
-                            "Test RMSE (Cycles)": safe_metric(rmse_val, 4),
-                            "Test R²": safe_metric(r2_val, 4),
+                            "MAE (Cycles)": safe_metric(mae_val, 4),
+                            "RMSE (Cycles)": safe_metric(rmse_val, 4),
+                            "R²": safe_metric(r2_val, 4),
                             "NASA Asymmetric Score": safe_metric(nasa_val, 2),
                         }
                     )
