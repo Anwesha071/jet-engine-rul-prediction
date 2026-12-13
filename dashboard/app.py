@@ -332,7 +332,7 @@ def inject_aerovision_css(theme: str) -> None:
             color: {accent_indigo} !important;
         }}
 
-        /* Horizontal Radio as Segmented Pill Bar (Dashboard Views) */
+        /* Horizontal Radio as Segmented Pill Bar (Option 2) */
         div[data-testid="stRadio"] > div[role="radiogroup"] {{
             background: {card_bg} !important;
             border: 1px solid {border_col} !important;
@@ -358,8 +358,9 @@ def inject_aerovision_css(theme: str) -> None:
             display: none !important;
         }}
 
-        /* Tab label typography */
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label p {{
+        /* Tab label text */
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label p,
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label span {{
             font-family: 'JetBrains Mono', monospace !important;
             font-size: 0.85rem !important;
             font-weight: 600 !important;
@@ -367,12 +368,16 @@ def inject_aerovision_css(theme: str) -> None:
             margin: 0 !important;
         }}
 
-        /* Active selected pill */
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) {{
+        /* Highlight the active page's pill */
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked),
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] {{
             background-color: #3730A3 !important;
         }}
 
-        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) p {{
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) p,
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked) span,
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] p,
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] span {{
             color: #FFFFFF !important;
         }}
 
