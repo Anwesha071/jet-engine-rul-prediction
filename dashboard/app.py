@@ -81,7 +81,7 @@ def safe_metric(value, digits=4):
 # ============================================================
 
 if "theme_mode" not in st.session_state:
-    st.session_state.theme_mode = "dark"
+    st.session_state.theme_mode = "light"
 
 if "active_view" not in st.session_state:
     st.session_state.active_view = "welcome"
@@ -115,37 +115,59 @@ if "selected_engine" not in st.session_state:
 def inject_aerovision_css(theme: str) -> None:
     is_dark = theme == "dark"
     bg_canvas = "#050914" if is_dark else "#F8FAFC"
-    card_bg = "rgba(12, 20, 36, 0.94)" if is_dark else "rgba(255, 255, 255, 0.96)"
-    subcard_bg = "#08101E" if is_dark else "#F1F5F9"
-    border_col = "rgba(30, 41, 59, 0.92)" if is_dark else "rgba(226, 232, 240, 0.95)"
+    bg_gradient = (
+        "linear-gradient(180deg, #09152B 0%, #060D1D 28%, #050914 100%)"
+        if is_dark
+        else "linear-gradient(180deg, #e8f1fb 0%, #f4f8fc 25%, #f8fafc 100%)"
+    )
+    card_bg = "#0C1424" if is_dark else "#FFFFFF"
+    subcard_bg = "#08101E" if is_dark else "#F8FAFC"
+    border_col = "#1E293B" if is_dark else "#E2E8F0"
+    card_shadow = (
+        "0 4px 16px rgba(0, 0, 0, 0.35)"
+        if is_dark
+        else "0 2px 10px rgba(15, 23, 42, 0.04)"
+    )
     text_primary = "#F8FAFC" if is_dark else "#0F172A"
     text_secondary = "#CBD5E1" if is_dark else "#334155"
     text_muted = "#94A3B8" if is_dark else "#64748B"
     accent_indigo = "#818CF8" if is_dark else "#4338CA"
     accent_cyan = "#38BDF8" if is_dark else "#0369A1"
-    dot_color = "rgba(56, 189, 248, 0.14)" if is_dark else "rgba(148, 163, 184, 0.28)"
-    glow_primary = "rgba(14, 165, 233, 0.15)" if is_dark else "rgba(14, 165, 233, 0.22)"
 
     st.markdown(
         f"""
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
+        /* 1. Root page canvas with blue-to-white top gradient */
         html, body, .stApp {{
             font-family: 'Inter', sans-serif;
             background-color: {bg_canvas} !important;
+            background-image: {bg_gradient} !important;
+            background-attachment: fixed !important;
             color: {text_primary} !important;
-            background-image:
-                radial-gradient(ellipse 100% 75% at 50% 0%, {glow_primary} 0%, transparent 80%),
-                radial-gradient({dot_color} 1px, transparent 1px);
-            background-size: 100% 100%, 24px 24px;
         }}
 
-        header[data-testid="stHeader"] {{
-            background: transparent !important;
-        }}
-
+        /* 2. Strip outer wrapper container backgrounds & borders so cards float directly on canvas */
+        [data-testid="stAppViewContainer"],
+        [data-testid="stAppViewContainer"] > .main,
+        [data-testid="stHeader"],
+        header[data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stMain"],
+        [data-testid="stMainBlockContainer"],
+        .main .block-container,
         .block-container {{
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+        }}
+
+        .main .block-container,
+        .block-container,
+        [data-testid="stMainBlockContainer"] {{
             max-width: 1440px;
             padding-top: 1.25rem !important;
             padding-bottom: 2.5rem !important;
@@ -163,7 +185,7 @@ def inject_aerovision_css(theme: str) -> None:
             color: {text_secondary};
         }}
 
-        /* Top Navigation Bar */
+        /* 3. Top Navigation Bar (Solid Floating White Card) */
         .aero-topbar {{
             display: flex;
             align-items: center;
@@ -171,9 +193,10 @@ def inject_aerovision_css(theme: str) -> None:
             flex-wrap: wrap;
             gap: 12px;
             padding: 14px 20px;
-            border-radius: 16px;
+            border-radius: 14px;
             background: {card_bg};
             border: 1px solid {border_col};
+            box-shadow: {card_shadow};
             margin-bottom: 18px;
         }}
 
@@ -188,7 +211,7 @@ def inject_aerovision_css(theme: str) -> None:
             height: 34px;
             border-radius: 10px;
             background: {accent_cyan};
-            color: #050914;
+            color: #FFFFFF;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -233,9 +256,9 @@ def inject_aerovision_css(theme: str) -> None:
             font-weight: 600;
             padding: 5px 12px;
             border-radius: 10px;
-            background: rgba(99, 102, 241, 0.14);
+            background: rgba(99, 102, 241, 0.12);
             color: {accent_indigo};
-            border: 1px solid rgba(99, 102, 241, 0.35);
+            border: 1px solid rgba(99, 102, 241, 0.30);
             display: inline-block;
         }}
 
@@ -245,18 +268,19 @@ def inject_aerovision_css(theme: str) -> None:
             font-weight: 600;
             padding: 5px 12px;
             border-radius: 10px;
-            background: rgba(245, 158, 11, 0.15);
+            background: rgba(245, 158, 11, 0.14);
             color: {"#FBBF24" if is_dark else "#B45309"};
-            border: 1px solid rgba(245, 158, 11, 0.40);
+            border: 1px solid rgba(245, 158, 11, 0.38);
             display: inline-block;
         }}
 
-        /* AeroVision Cards */
+        /* AeroVision Floating Solid White Cards */
         .aero-card {{
             background: {card_bg};
             border: 1px solid {border_col};
-            border-radius: 18px;
-            padding: 24px;
+            border-radius: 16px;
+            padding: 24px 28px;
+            box-shadow: {card_shadow};
             margin-bottom: 16px;
         }}
 
@@ -290,11 +314,11 @@ def inject_aerovision_css(theme: str) -> None:
         [data-testid="stVerticalBlock"]:has(#top-control-anchor),
         [data-testid="stVerticalBlockBorderWrapper"]:has(#top-control-anchor),
         [data-testid="stLayoutWrapper"]:has(#top-control-anchor) {{
-            background-color: {"#0C1424" if is_dark else "#FFFFFF"} !important;
+            background-color: {card_bg} !important;
             border: 1px solid {border_col} !important;
-            border-radius: 18px !important;
+            border-radius: 16px !important;
             padding: 18px 22px !important;
-            box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04) !important;
+            box-shadow: {card_shadow} !important;
         }}
 
         [data-testid="stVerticalBlock"]:has(#top-control-anchor) [data-testid="stVerticalBlock"] {{
@@ -308,11 +332,11 @@ def inject_aerovision_css(theme: str) -> None:
         [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor),
         [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-analysis-anchor),
         [data-testid="stLayoutWrapper"]:has(#welcome-analysis-anchor) {{
-            background-color: {"#0C1424" if is_dark else "#FFFFFF"} !important;
+            background-color: {card_bg} !important;
             border: 1px solid {border_col} !important;
-            border-radius: 22px !important;
-            padding: 26px 28px !important;
-            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05) !important;
+            border-radius: 16px !important;
+            padding: 24px 28px !important;
+            box-shadow: {card_shadow} !important;
         }}
 
         [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stVerticalBlock"] {{
@@ -326,16 +350,35 @@ def inject_aerovision_css(theme: str) -> None:
         [data-testid="stVerticalBlock"]:has(#welcome-analysis-anchor) [data-testid="stFileUploader"] {{
             background-color: {"rgba(15, 23, 42, 0.55)" if is_dark else "#F8FAFC"} !important;
             border: 1.5px dashed {"#334155" if is_dark else "#CBD5E1"} !important;
-            border-radius: 16px !important;
-            padding: 20px 22px !important;
+            border-radius: 14px !important;
+            padding: 18px 20px !important;
         }}
 
-        /* Metrics & DataFrames */
+        /* Welcome Page: Unified Platform Capabilities Solid Card */
+        [data-testid="stVerticalBlock"]:has(#welcome-capabilities-anchor),
+        [data-testid="stVerticalBlockBorderWrapper"]:has(#welcome-capabilities-anchor),
+        [data-testid="stLayoutWrapper"]:has(#welcome-capabilities-anchor) {{
+            background-color: {card_bg} !important;
+            border: 1px solid {border_col} !important;
+            border-radius: 16px !important;
+            padding: 24px 28px !important;
+            box-shadow: {card_shadow} !important;
+        }}
+
+        [data-testid="stVerticalBlock"]:has(#welcome-capabilities-anchor) [data-testid="stVerticalBlock"] {{
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+        }}
+
+        /* Metric Cards (Solid White Floating Cards) */
         [data-testid="stMetric"] {{
             background: {card_bg} !important;
             border: 1px solid {border_col} !important;
             padding: 18px 20px !important;
             border-radius: 14px !important;
+            box-shadow: {card_shadow} !important;
         }}
 
         [data-testid="stMetricLabel"] p {{
@@ -361,7 +404,7 @@ def inject_aerovision_css(theme: str) -> None:
 
         /* Streamlit Buttons & Active Nav Pills */
         .stButton > button {{
-            border-radius: 14px !important;
+            border-radius: 12px !important;
             font-weight: 600 !important;
             transition: all 0.18s ease !important;
         }}
@@ -372,6 +415,7 @@ def inject_aerovision_css(theme: str) -> None:
             background-color: #2563EB !important;
             color: #FFFFFF !important;
             border: 1px solid #1D4ED8 !important;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22) !important;
         }}
 
         .stButton > button[kind="primary"] *,
@@ -393,6 +437,7 @@ def inject_aerovision_css(theme: str) -> None:
             background-color: {card_bg} !important;
             color: {text_primary} !important;
             border: 1px solid {border_col} !important;
+            box-shadow: {card_shadow} !important;
         }}
 
         .stButton > button[kind="secondary"] *,
@@ -1074,113 +1119,116 @@ if st.session_state.active_view == "welcome":
             )
 
     with right_col:
-        st.markdown(
-            """
-            <div class="aero-card" style="margin-bottom:12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h3 style="margin:0;">Platform Capabilities</h3>
-                    <span class="aero-pill">4 ANALYTICAL VIEWS</span>
-                </div>
-                <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
-                    Explore the four analytical views below. If no dataset is loaded,
-select any view to load the available sample or synthetic demo telemetry.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        with st.container(border=True):
+            st.markdown('<div id="welcome-capabilities-anchor" style="display:none;"></div>', unsafe_allow_html=True)
 
-        cap_r1_c1, cap_r1_c2 = st.columns(2)
-        with cap_r1_c1:
             st.markdown(
                 """
-                <div class="aero-subcard">
-                    <div class="aero-kicker">01 • CYCLE PROGNOSTICS</div>
-                    <h4 style="margin:0 0 6px 0;">RUL Prediction</h4>
-                    <p style="font-size:0.86rem; margin-bottom:0;">
-                        Estimate remaining cycles, illustrative health tier, and cycle-by-cycle model trajectory.
+                <div style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h3 style="margin:0;">Platform Capabilities</h3>
+                        <span class="aero-pill">4 ANALYTICAL VIEWS</span>
+                    </div>
+                    <p style="margin-top:6px; margin-bottom:0; font-size:0.93rem;">
+                        Explore the four analytical views below. If no dataset is loaded,
+                        select any view to load the available sample or synthetic demo telemetry.
                     </p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            if st.button("Open RUL Prediction →", key="cap_rul", use_container_width=True):
-                if st.session_state.results_df is None:
-                    if activate_sample_dataset("01 • RUL Prediction"):
-                        st.rerun()
-                else:
-                    st.session_state.active_tab = "01 • RUL Prediction"
-                    st.session_state.active_view = "dashboard"
-                    st.rerun()
 
-        with cap_r1_c2:
-            st.markdown(
-                """
-                <div class="aero-subcard">
-                    <div class="aero-kicker">02 • TELEMETRY SIGNALS</div>
-                    <h4 style="margin:0 0 6px 0;">Sensor Analysis</h4>
-                    <p style="font-size:0.86rem; margin-bottom:0;">
-                        Compare raw sensor traces against rolling means to spot progressive wear drift.
-                    </p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if st.button("Open Sensor Analysis →", key="cap_sensors", use_container_width=True):
-                if st.session_state.results_df is None:
-                    if activate_sample_dataset("02 • Sensor Analysis"):
+            cap_r1_c1, cap_r1_c2 = st.columns(2)
+            with cap_r1_c1:
+                st.markdown(
+                    """
+                    <div class="aero-subcard">
+                        <div class="aero-kicker">01 • CYCLE PROGNOSTICS</div>
+                        <h4 style="margin:0 0 6px 0;">RUL Prediction</h4>
+                        <p style="font-size:0.86rem; margin-bottom:0;">
+                            Estimate remaining cycles, illustrative health tier, and cycle-by-cycle model trajectory.
+                        </p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button("Open RUL Prediction →", key="cap_rul", use_container_width=True):
+                    if st.session_state.results_df is None:
+                        if activate_sample_dataset("01 • RUL Prediction"):
+                            st.rerun()
+                    else:
+                        st.session_state.active_tab = "01 • RUL Prediction"
+                        st.session_state.active_view = "dashboard"
                         st.rerun()
-                else:
-                    st.session_state.active_tab = "02 • Sensor Analysis"
-                    st.session_state.active_view = "dashboard"
-                    st.rerun()
 
-        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
-
-        cap_r2_c1, cap_r2_c2 = st.columns(2)
-        with cap_r2_c1:
-            st.markdown(
-                """
-                <div class="aero-subcard">
-                    <div class="aero-kicker">03 • FLEET DIAGNOSTICS</div>
-                    <h4 style="margin:0 0 6px 0;">Engine Results</h4>
-                    <p style="font-size:0.86rem; margin-bottom:0;">
-                        Filter fleet units by health tier, inspect individual engines, and export CSV results.
-                    </p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if st.button("Open Engine Results →", key="cap_results", use_container_width=True):
-                if st.session_state.results_df is None:
-                    if activate_sample_dataset("03 • Engine Results"):
+            with cap_r1_c2:
+                st.markdown(
+                    """
+                    <div class="aero-subcard">
+                        <div class="aero-kicker">02 • TELEMETRY SIGNALS</div>
+                        <h4 style="margin:0 0 6px 0;">Sensor Analysis</h4>
+                        <p style="font-size:0.86rem; margin-bottom:0;">
+                            Compare raw sensor traces against rolling means to spot progressive wear drift.
+                        </p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button("Open Sensor Analysis →", key="cap_sensors", use_container_width=True):
+                    if st.session_state.results_df is None:
+                        if activate_sample_dataset("02 • Sensor Analysis"):
+                            st.rerun()
+                    else:
+                        st.session_state.active_tab = "02 • Sensor Analysis"
+                        st.session_state.active_view = "dashboard"
                         st.rerun()
-                else:
-                    st.session_state.active_tab = "03 • Engine Results"
-                    st.session_state.active_view = "dashboard"
-                    st.rerun()
 
-        with cap_r2_c2:
-            st.markdown(
-                """
-                <div class="aero-subcard">
-                    <div class="aero-kicker">04 • EXECUTIVE SUMMARY</div>
-                    <h4 style="margin:0 0 6px 0;">Overview &amp; Data</h4>
-                    <p style="font-size:0.86rem; margin-bottom:0;">
-                        Review fleet triage balance, benchmark model metrics, and active sensor records.
-                    </p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if st.button("Open Overview →", key="cap_overview", use_container_width=True):
-                if st.session_state.results_df is None:
-                    if activate_sample_dataset("04 • Overview"):
+            st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+
+            cap_r2_c1, cap_r2_c2 = st.columns(2)
+            with cap_r2_c1:
+                st.markdown(
+                    """
+                    <div class="aero-subcard">
+                        <div class="aero-kicker">03 • FLEET DIAGNOSTICS</div>
+                        <h4 style="margin:0 0 6px 0;">Engine Results</h4>
+                        <p style="font-size:0.86rem; margin-bottom:0;">
+                            Filter fleet units by health tier, inspect individual engines, and export CSV results.
+                        </p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button("Open Engine Results →", key="cap_results", use_container_width=True):
+                    if st.session_state.results_df is None:
+                        if activate_sample_dataset("03 • Engine Results"):
+                            st.rerun()
+                    else:
+                        st.session_state.active_tab = "03 • Engine Results"
+                        st.session_state.active_view = "dashboard"
                         st.rerun()
-                else:
-                    st.session_state.active_tab = "04 • Overview"
-                    st.session_state.active_view = "dashboard"
-                    st.rerun()
+
+            with cap_r2_c2:
+                st.markdown(
+                    """
+                    <div class="aero-subcard">
+                        <div class="aero-kicker">04 • EXECUTIVE SUMMARY</div>
+                        <h4 style="margin:0 0 6px 0;">Overview &amp; Data</h4>
+                        <p style="font-size:0.86rem; margin-bottom:0;">
+                            Review fleet triage balance, benchmark model metrics, and active sensor records.
+                        </p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button("Open Overview →", key="cap_overview", use_container_width=True):
+                    if st.session_state.results_df is None:
+                        if activate_sample_dataset("04 • Overview"):
+                            st.rerun()
+                    else:
+                        st.session_state.active_tab = "04 • Overview"
+                        st.session_state.active_view = "dashboard"
+                        st.rerun()
 
     # 4. Bottom Section: About the Platform & Planned Enhancements
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
