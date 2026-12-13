@@ -101,7 +101,7 @@ def inject_aerovision_css(theme: str) -> None:
     accent_indigo = "#818CF8" if is_dark else "#4338CA"
     accent_cyan = "#38BDF8" if is_dark else "#0369A1"
     dot_color = "rgba(56, 189, 248, 0.14)" if is_dark else "rgba(148, 163, 184, 0.28)"
-    glow_primary = "rgba(14, 165, 233, 0.15)" if is_dark else "rgba(14, 165, 233, 0.10)"
+    glow_primary = "rgba(14, 165, 233, 0.15)" if is_dark else "rgba(14, 165, 233, 0.22)"
 
     st.markdown(
         f"""
@@ -113,7 +113,7 @@ def inject_aerovision_css(theme: str) -> None:
             background-color: {bg_canvas} !important;
             color: {text_primary} !important;
             background-image:
-                radial-gradient(ellipse 70% 50% at 15% 10%, {glow_primary} 0%, transparent 70%),
+                radial-gradient(ellipse 100% 75% at 50% 0%, {glow_primary} 0%, transparent 80%),
                 radial-gradient({dot_color} 1px, transparent 1px);
             background-size: 100% 100%, 24px 24px;
         }}
