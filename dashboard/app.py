@@ -332,43 +332,54 @@ def inject_aerovision_css(theme: str) -> None:
             color: {accent_indigo} !important;
         }}
 
-        /* Horizontal Radio as Segmented Pill Bar (Option 2) */
+        /* Horizontal Radio as Segmented Pill Bar (Keep • dots, remove radio circles) */
+        div[data-testid="stRadio"] {{
+            width: 100% !important;
+        }}
+
         div[data-testid="stRadio"] > div[role="radiogroup"] {{
+            width: 100% !important;
             background: {card_bg} !important;
             border: 1px solid {border_col} !important;
-            border-radius: 18px !important;
-            padding: 6px 8px !important;
-            gap: 8px !important;
+            border-radius: 20px !important;
+            padding: 8px 12px !important;
+            gap: 10px !important;
             display: flex !important;
             flex-wrap: wrap !important;
             align-items: center !important;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
         }}
 
         div[data-testid="stRadio"] > div[role="radiogroup"] > label {{
             background: transparent !important;
-            border-radius: 12px !important;
-            padding: 8px 18px !important;
+            border-radius: 14px !important;
+            padding: 10px 20px !important;
             margin: 0 !important;
             cursor: pointer !important;
             transition: all 0.18s ease !important;
         }}
 
-        /* Hide the circular radio dot */
+        /* Remove the circular radio button */
         div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {{
             display: none !important;
         }}
 
-        /* Tab label text */
+        /* Inactive tab text */
         div[data-testid="stRadio"] > div[role="radiogroup"] > label p,
         div[data-testid="stRadio"] > div[role="radiogroup"] > label span {{
             font-family: 'JetBrains Mono', monospace !important;
-            font-size: 0.85rem !important;
+            font-size: 0.88rem !important;
             font-weight: 600 !important;
             color: {text_primary} !important;
             margin: 0 !important;
         }}
 
-        /* Highlight the active page's pill */
+        /* Subtle hover on inactive tabs */
+        div[data-testid="stRadio"] > div[role="radiogroup"] > label:hover {{
+            background: rgba(99, 102, 241, 0.08) !important;
+        }}
+
+        /* Active tab highlight pill */
         div[data-testid="stRadio"] > div[role="radiogroup"] > label:has(input:checked),
         div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] {{
             background-color: #3730A3 !important;
@@ -380,7 +391,6 @@ def inject_aerovision_css(theme: str) -> None:
         div[data-testid="stRadio"] > div[role="radiogroup"] > label[data-checked="true"] span {{
             color: #FFFFFF !important;
         }}
-
         /* File Uploader */
         [data-testid="stFileUploader"] section {{
             background: {subcard_bg} !important;
